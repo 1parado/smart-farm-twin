@@ -6,14 +6,12 @@ import { PlayerControls } from './PlayerControls.js'
 import { Sky } from './Sky.js'
 import { buildTerrain, buildProps } from './world/terrain.js'
 import { buildGreenhouse } from './world/greenhouse.js'
-import { buildPlantFactory } from './world/plantFactory.js'
 import { buildGarden } from './world/garden.js'
 import { DEVICES } from './world/devices.js'
 
 export const VIEWS = {
   overview: { pos: [78, 58, 92], target: [0, 2, 0] },
   greenhouse: { pos: [-34.5, 2.1, 7.2], target: [-34.5, 2.6, -7] },
-  factory: { pos: [76, 15, 4], target: [48, 6, -14] },
   garden: { pos: [22, 13, 40], target: [22, 0.5, 17] }
 }
 
@@ -76,7 +74,6 @@ export class FarmScene {
     this.props = buildProps(this.scene)
     this.ghA = buildGreenhouse(this.scene, { cx: -25, cz: 0, length: 30, width: 16, detail: true, label: '智慧温室', rows: engine.gh.rows })
     this.ghB = buildGreenhouse(this.scene, { cx: -25, cz: -26, length: 26, width: 12, wallH: 3.2, ridgeH: 5.4, detail: false })
-    this.factory = buildPlantFactory(this.scene, { cx: 48, cz: -18 })
     this.garden = buildGarden(this.scene, engine.garden.plots)
     this.worker = buildWorker(this.scene)
     this.workerPos = new THREE.Vector3(engine.worker.x, 0, engine.worker.z)
@@ -207,9 +204,8 @@ export class FarmScene {
     this.ghA.update(s.gh, s.env.soil, dt, night, this.view === 'greenhouse' ? s.soilSensor : null)
     this.ghB.update({ shadeDeploy: s.gh.shadeDeploy * 0.8, lightsOn: s.gh.lightsOn, fansOn: false, irrigating: false }, s.env.soil, dt, night)
 
-    // 菜园 / 工厂 / 道具
+    // 菜园 / 道具
     this.garden.update(s.env.soil, s.garden.sprinklersOn, s.garden.bugsOn, dt)
-    this.factory.update(night, s.factory)
     if (this.props.anemometer) this.props.anemometer.rotation.y += dt * (s.weather === 'rain' ? 9 : s.weather === 'cloudy' ? 4 : 1.5)
 
     // 路灯夜间点亮

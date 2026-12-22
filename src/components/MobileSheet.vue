@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { farm, ackAlerts, setSpeed, togglePause, toggleTour } from '../store/farmStore.js'
 import EnvPanel from './EnvPanel.vue'
+import CropPanel from './CropPanel.vue'
 import GardenPanel from './GardenPanel.vue'
 import DevicePanel from './DevicePanel.vue'
 import UtilityPanel from './UtilityPanel.vue'
@@ -14,6 +15,7 @@ const tab = ref('overview')
 const segs = [
   { k: 'overview', label: '概览' },
   { k: 'env', label: '环境' },
+  { k: 'crop', label: '作物' },
   { k: 'garden', label: '菜园' },
   { k: 'device', label: '设备' },
   { k: 'util', label: '水电' },
@@ -69,6 +71,7 @@ const on = (k) => (tab.value = k)
         </div>
 
         <EnvPanel v-show="tab === 'env'" />
+        <CropPanel v-show="tab === 'crop'" />
         <GardenPanel v-show="tab === 'garden'" />
         <DevicePanel v-show="tab === 'device'" />
         <UtilityPanel v-show="tab === 'util'" />
@@ -93,7 +96,7 @@ const on = (k) => (tab.value = k)
             <button class="cbtn" :class="{ on: farm.tour }" @click="toggleTour">◎ 园区巡游</button>
             <button class="cbtn" :class="{ on: tab === 'sur' }" @click="on('sur')">🖥 监控模拟</button>
           </div>
-          <DeviceControls class="crow" :views="['greenhouse', 'garden', 'factory']" />
+          <DeviceControls class="crow" :views="['greenhouse', 'garden']" />
         </div>
 
         <!-- 监控 -->

@@ -47,6 +47,8 @@ export function setSpeed(s) { engine.setSpeed(s) }
 export function togglePause() { engine.togglePause() }
 export function ackAlerts() { engine.ackAlerts() }
 export function dispatchWeeding() { engine.dispatchWeeding() }
+export function setCropProgress(row, progress) { engine.setCropProgress(row, progress) }
+export function ripenAllCrops() { engine.ripenAllCrops() }
 
 /** 手动接管设备：cycle = null(自动) -> true(强制开) -> false(强制关) */
 export function cycleManual(key, current) {

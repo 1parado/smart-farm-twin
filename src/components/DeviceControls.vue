@@ -12,11 +12,6 @@ const DEVICE_SETS = {
   garden: [
     { key: 'gardenSpray', label: '喷灌', icon: '💦', on: () => farm.snap.garden.sprinklersOn },
     { key: 'bugs', label: '灭虫灯', icon: '🪲', on: () => farm.snap.garden.bugsOn }
-  ],
-  factory: [
-    { key: 'fLights', label: '补光', icon: '🌈', on: () => farm.snap.factory.lightsOn },
-    { key: 'fFans', label: '通风', icon: '🌀', on: () => farm.snap.factory.fansOn },
-    { key: 'fNutrient', label: '营养液', icon: '🧪', on: () => farm.snap.factory.nutrientOn }
   ]
 }
 

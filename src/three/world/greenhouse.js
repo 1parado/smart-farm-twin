@@ -1,5 +1,8 @@
 import * as THREE from 'three'
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
+import { CROPS, THRESH } from '../../sim/Crop.js'
+
+const clamp = THREE.MathUtils.clamp
 
 const MAT = {
   glass: new THREE.MeshPhysicalMaterial({ color: 0xcfe8ef, transparent: true, opacity: 0.2, roughness: 0.08, metalness: 0, side: THREE.DoubleSide, depthWrite: false }),
@@ -9,12 +12,19 @@ const MAT = {
   channel: new THREE.MeshStandardMaterial({ color: 0xeef2f4, roughness: 0.5 }),
   substrate: new THREE.MeshStandardMaterial({ color: 0x4a3526, roughness: 1 }),
   stem: new THREE.MeshStandardMaterial({ color: 0x3f8f3a, roughness: 0.8 }),
+  stemCuc: new THREE.MeshStandardMaterial({ color: 0x4b9b3e, roughness: 0.8 }),
   leaf: new THREE.MeshStandardMaterial({ color: 0x2f7d33, roughness: 0.85 }),
-  flower: new THREE.MeshStandardMaterial({ color: 0xf2d33c, roughness: 0.6, emissive: 0x554400, emissiveIntensity: 0.2 })
+  leafCuc: new THREE.MeshStandardMaterial({ color: 0x459b3a, roughness: 0.8 }),
+  cot: new THREE.MeshStandardMaterial({ color: 0x9fd65c, roughness: 0.85 }),
+  lettuceLeafBase: new THREE.MeshStandardMaterial({ color: 0x9ed46a, roughness: 0.85 }),
+  lettuceHead: new THREE.MeshStandardMaterial({ color: 0xb9e07a, roughness: 0.8 }),
+  flower: new THREE.MeshStandardMaterial({ color: 0xf2d33c, roughness: 0.6, emissive: 0x554400, emissiveIntensity: 0.2 }),
+  cucumberFlower: new THREE.MeshStandardMaterial({ color: 0xffd83b, roughness: 0.55, emissive: 0x6b5500, emissiveIntensity: 0.25 }),
+  cucumberFruit: new THREE.MeshStandardMaterial({ color: 0x2c7a35, roughness: 0.55 })
 }
 
 /**
- * 文洛式玻璃温室：遮阳帘 / 补光灯带 / 环流风机 / NFT 栽培架番茄
+ * 文洛式玻璃温室：遮阳帘 / 补光灯带 / 环流风机 / NFT 栽培架（番茄、黄瓜、生菜）
  * detail=true 时生成完整内部（温室 A）
  */
 export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, ridgeH = 6.2, detail = false, label = null, rows = [] }) {
@@ -119,9 +129,110 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
   g.add(door)
 
   const out = { group: g, shades, lightsOn: 0, fans: [], lightBars: [], pointLights: [], plants: [], rows: [], dripLines: [], substrateMats: [] }
+  let buildRowPlants = null
 
   if (detail) {
-    // 栽培行（NFT 渠道 + 番茄）
+    // 共享植株几何（换茬重建时不重复分配）
+    const PGeo = {
+      stem: new THREE.CylinderGeometry(0.03, 0.045, 1, 6),
+      leaf: new THREE.SphereGeometry(0.3, 8, 6),
+      cot: new THREE.SphereGeometry(0.09, 6, 5),
+      flower: new THREE.SphereGeometry(0.065, 6, 5),
+      cucumberFlower: new THREE.ConeGeometry(0.085, 0.13, 6),
+      tomato: new THREE.SphereGeometry(0.12, 8, 6),
+      cucumber: new THREE.CylinderGeometry(0.055, 0.08, 0.6, 7),
+      head: new THREE.SphereGeometry(0.3, 10, 8)
+    }
+
+    // 按品种为一行生成植株；换茬时清空重建（out.update 会调用，故提升到外层）
+    buildRowPlants = (entry, rx) => {
+      for (const p of entry.plants) entry.group.remove(p.plant)
+      if (entry.mats) for (const m of entry.mats) m.dispose()
+      entry.plants = []
+      entry.mats = []
+      entry.pop = 0
+      const type = entry.type
+      const Z0 = -6, STEP = 1.34, COUNT = 10
+
+      if (type === 'lettuce') {
+        const lm = MAT.lettuceLeafBase.clone()
+        const hm = new THREE.MeshStandardMaterial({ color: 0xc6e58d, roughness: 0.8 })
+        entry.leafMat = lm
+        entry.mats.push(lm, hm)
+        for (let i = 0; i < COUNT; i++) {
+          const plant = new THREE.Group()
+          plant.position.set(rx, 0.99, Z0 + i * STEP)
+          const cot = []
+          for (let c = 0; c < 2; c++) {
+            const m = new THREE.Mesh(PGeo.cot, MAT.cot)
+            m.scale.set(1.2, 0.35, 0.85)
+            plant.add(m)
+            cot.push(m)
+          }
+          const leaves = []
+          for (let l = 0; l < 8; l++) {
+            const leaf = new THREE.Mesh(PGeo.leaf, lm)
+            const a = (l / 8) * Math.PI * 2
+            leaf.position.set(Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24)
+            leaf.rotation.y = -a
+            plant.add(leaf)
+            leaves.push({ mesh: leaf, a, inner: l >= 5 })
+          }
+          const head = new THREE.Mesh(PGeo.head, hm)
+          head.visible = false
+          plant.add(head)
+          entry.group.add(plant)
+          entry.plants.push({ plant, cot, leaves, head, seed: Math.random() })
+        }
+      } else {
+        const cuc = type === 'cucumber'
+        const fMat = cuc ? MAT.cucumberFlower : MAT.flower
+        for (let i = 0; i < COUNT; i++) {
+          const plant = new THREE.Group()
+          plant.position.set(rx, 1.0, Z0 + i * STEP)
+          const stem = new THREE.Mesh(PGeo.stem, cuc ? MAT.stemCuc : MAT.stem)
+          plant.add(stem)
+          const cot = []
+          for (let c = 0; c < 2; c++) {
+            const m = new THREE.Mesh(PGeo.cot, MAT.cot)
+            m.scale.set(1.3, 0.32, 0.9)
+            plant.add(m)
+            cot.push(m)
+          }
+          const leaves = []
+          const nLeaf = cuc ? 6 : 5
+          for (let l = 0; l < nLeaf; l++) {
+            const leaf = new THREE.Mesh(PGeo.leaf, cuc ? MAT.leafCuc : MAT.leaf)
+            leaf.rotation.y = (l % 2 ? 1 : -1) * 0.55
+            plant.add(leaf)
+            leaves.push({ mesh: leaf, side: l % 2 ? 1 : -1, at: 0.2 + l * (cuc ? 0.055 : 0.075) })
+          }
+          const flowers = []
+          for (let f = 0; f < 3; f++) {
+            const fl = new THREE.Mesh(cuc ? PGeo.cucumberFlower : PGeo.flower, fMat)
+            fl.visible = false
+            if (cuc) fl.rotation.z = Math.PI
+            plant.add(fl)
+            flowers.push({ mesh: fl, at: 0.6 + f * 0.03 })
+          }
+          const fruits = []
+          const fMats = []
+          for (let f = 0; f < 4; f++) {
+            const fm = cuc ? MAT.cucumberFruit : new THREE.MeshStandardMaterial({ color: 0x4f9e3a, roughness: 0.42 })
+            const fr = new THREE.Mesh(cuc ? PGeo.cucumber : PGeo.tomato, fm)
+            fr.visible = false
+            plant.add(fr)
+            fruits.push({ mesh: fr, mat: cuc ? null : fm, seed: Math.random(), side: f % 2 ? 1 : -1 })
+            if (!cuc) fMats.push(fm)
+          }
+          entry.mats.push(...fMats)
+          entry.group.add(plant)
+          entry.plants.push({ plant, stem, cot, leaves, flowers, fruits, seed: Math.random() })
+        }
+      }
+    }
+
+    // 栽培行（NFT 渠道 + 作物）
     for (const row of rows) {
       const rx = row.x - cx
       const channel = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.28, 13), MAT.channel)
@@ -150,44 +261,21 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
       g.add(bar)
       out.lightBars.push(barMat)
 
-      // 番茄植株
-      const plants = []
-      for (let i = 0; i < 10; i++) {
-        const pz = -6 + i * 1.34
-        const plant = new THREE.Group()
-        plant.position.set(rx, 1.0, pz)
-        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1, 6), MAT.stem)
-        plant.add(stem)
-        const leaves = []
-        for (let l = 0; l < 3; l++) {
-          const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), MAT.leaf)
-          leaf.scale.set(1, 0.35, 1)
-          leaf.position.set((l % 2 ? 0.22 : -0.22), 0, (l - 1) * 0.3)
-          plant.add(leaf)
-          leaves.push(leaf)
-        }
-        const flowers = []
-        for (let f = 0; f < 2; f++) {
-          const fl = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), MAT.flower)
-          fl.position.set(0.15 - f * 0.3, 0, 0.2 - f * 0.4)
-          fl.visible = false
-          plant.add(fl)
-          flowers.push(fl)
-        }
-        const fruits = []
-        for (let f = 0; f < 4; f++) {
-          const fm = new THREE.MeshStandardMaterial({ color: 0x3f8f3a, roughness: 0.4 })
-          const fr = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), fm)
-          const a = (f / 4) * Math.PI * 2
-          fr.position.set(Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22)
-          fr.visible = false
-          plant.add(fr)
-          fruits.push({ mesh: fr, mat: fm, seed: Math.random() })
-        }
-        g.add(plant)
-        plants.push({ plant, stem, leaves, fruits, flowers, row })
-      }
-      out.plants.push({ row, plants })
+      // 作物植株（番茄 / 黄瓜 / 生菜）+ 品种标签
+      const rowG = new THREE.Group()
+      g.add(rowG)
+      const entry = { row, group: rowG, rx, type: row.type, plants: [], leafMat: null }
+      buildRowPlants(entry, rx)
+      const tagEl = document.createElement('div')
+      tagEl.className = 'row-tag'
+      tagEl.style.display = 'none'
+      const tagObj = new CSS2DObject(tagEl)
+      tagObj.position.set(rx, 3.45, 6.9)
+      g.add(tagObj)
+      entry.tagEl = tagEl
+      entry._tagTx = ''
+      entry.pop = 0
+      out.plants.push(entry)
     }
 
     // 环流风机 ×3
@@ -313,7 +401,17 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
     g.add(obj)
   }
 
-  const cGreen = new THREE.Color(0x3f8f3a), cRed = new THREE.Color(0xd93b2b), cTmp = new THREE.Color()
+  const cGreen = new THREE.Color(0x4f9e3a), cRed = new THREE.Color(0xe23b28), cTmp = new THREE.Color()
+  const cLettuceYoung = new THREE.Color(0x9ed46a), cLettuceMature = new THREE.Color(0x4c9e42)
+
+  // 阶段内平滑插值（0..1），避免阶段切换时形态跳变
+  const stageT = (g, type) => {
+    const th = THRESH[CROPS[type].stages.length] || THRESH[7]
+    let s = 0
+    for (let i = th.length - 1; i >= 0; i--) if (g >= th[i]) { s = i; break }
+    const a = th[s], b = s + 1 < th.length ? th[s + 1] : 1
+    return (s + clamp((g - a) / (b - a), 0, 1)) / (th.length - 1)
+  }
 
   out.update = (gh, soil, dt, night = 0, sensor = null) => {
     // 遮阳帘
@@ -359,30 +457,119 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
         out.sensorTag.style.display = ''
       } else out.sensorTag.style.display = 'none'
     }
-    // 作物生长
-    for (const { row, plants } of out.plants) {
-      const gg = row.crop.g
-      const h = 0.12 + gg * 2.2
-      for (const p of plants) {
-        p.stem.scale.y = h
-        p.stem.position.y = h / 2
-        const ls = Math.max(0.001, (gg - 0.05) * 1.5)
-        for (let l = 0; l < p.leaves.length; l++) {
-          const leaf = p.leaves[l]
-          leaf.scale.setScalar(ls * (0.8 + l * 0.12))
-          leaf.position.y = h * (0.45 + l * 0.22)
+    // 作物生长（三品种各自的形态变化；采收换茬后自动重建）
+    const showTag = !!sensor
+    for (const entry of out.plants) {
+      if (entry.row.type !== entry.type) {
+        entry.type = entry.row.type
+        buildRowPlants(entry, entry.rx)
+      }
+      const crop = entry.row.crop
+      const gg = crop.g
+      const t = stageT(gg, entry.type) // 0..1 连续的阶段进度
+      if (showTag) {
+        const tx = `${CROPS[entry.type].icon} ${CROPS[entry.type].name} · ${crop.stageName} ${Math.round(gg * 100)}%`
+        if (tx !== entry._tagTx) {
+          entry._tagTx = tx
+          entry.tagEl.innerHTML = ''
+          const b = document.createElement('b')
+          b.textContent = tx
+          entry.tagEl.appendChild(b)
+          const bar = document.createElement('div')
+          bar.className = 'row-prog'
+          const fill = document.createElement('i')
+          fill.style.width = (gg * 100).toFixed(1) + '%'
+          fill.style.background = crop.ripe ? '#f5c86b' : CROPS[entry.type].color
+          bar.appendChild(fill)
+          entry.tagEl.appendChild(bar)
         }
-        const flowering = gg >= 0.58 && gg < 0.8
-        p.flowers.forEach((f) => { f.visible = flowering; f.position.y = h * 0.85 })
-        const ft = THREE.MathUtils.clamp((gg - 0.72) / 0.28, 0, 1)
-        for (const fr of p.fruits) {
-          fr.mesh.visible = ft > 0.02
-          const rip = THREE.MathUtils.clamp((ft - 0.35 - fr.seed * 0.3) / 0.65, 0, 1)
-          const size = 0.5 + ft * (0.9 + fr.seed * 0.5)
-          fr.mesh.scale.setScalar(size)
-          fr.mesh.position.y = h * (0.5 + fr.seed * 0.3)
-          cTmp.copy(cGreen).lerp(cRed, rip)
-          fr.mat.color.copy(cTmp)
+        entry.tagEl.style.display = ''
+      } else if (entry.tagEl.style.display !== 'none') entry.tagEl.style.display = 'none'
+
+      // 换茬后的破土/生长动画：新一茬从基质里逐渐长出
+      if (entry._prevG !== undefined && gg < entry._prevG - 0.2) entry.pop = 1
+      entry._prevG = gg
+      if (entry.pop > 0) entry.pop = Math.max(0, entry.pop - dt * 0.6)
+      const emerge = 1 - entry.pop
+
+      if (entry.type === 'lettuce') {
+        // 生菜：播种→两片子叶→莲座外叶→内叶卷曲结球
+        const sprout = clamp((t - 0.01) / 0.14, 0, 1) * emerge
+        const rosette = clamp((t - 0.14) / 0.52, 0, 1)
+        const head = clamp((t - 0.68) / 0.32, 0, 1)
+        entry.leafMat.color.copy(cLettuceYoung).lerp(cLettuceMature, clamp((t - 0.2) / 0.7, 0, 1))
+        for (const p of entry.plants) {
+          const v = 0.92 + p.seed * 0.16
+          p.cot.forEach((m, k) => {
+            m.visible = sprout > 0.02 && rosette < 0.85
+            m.scale.set(1.2 * sprout, 0.35 * sprout, 0.85 * sprout)
+            m.position.set(k ? 0.07 : -0.07, 0.04 + sprout * 0.03, 0)
+            m.rotation.z = k ? -0.35 : 0.35
+          })
+          for (const l of p.leaves) {
+            const open = l.inner ? clamp((rosette - 0.45) / 0.55, 0, 1) : clamp((rosette - l.a * 0.008) / 0.5, 0, 1)
+            const s = Math.max(0.001, open * v)
+            l.mesh.visible = open > 0.02
+            l.mesh.scale.set(s * (1 - head * 0.25), s * (0.28 + head * 0.7), s * 0.62)
+            l.mesh.position.set(Math.cos(l.a) * (0.24 - head * 0.1) * (l.inner ? 0.45 : 1) * open,
+              0.02 + open * 0.08 + (l.inner ? head * 0.14 : 0),
+              Math.sin(l.a) * (0.24 - head * 0.1) * (l.inner ? 0.45 : 1) * open)
+            l.mesh.rotation.y = -l.a
+          }
+          p.head.visible = head > 0.08
+          const hs = Math.max(0.001, head * v)
+          p.head.scale.set(hs * 0.82, hs * (0.78 + head * 0.3), hs * 0.82)
+          p.head.position.y = 0.1 + head * 0.16
+        }
+      } else {
+        const cuc = entry.type === 'cucumber'
+        const maxH = cuc ? 2.75 : 2.35
+        const h = (0.02 + t * maxH) * emerge
+        const sprout = clamp((t - 0.01) / 0.13, 0, 1) * emerge
+        const leafStart = cuc ? 0.14 : 0.16
+        const flowering = t >= (cuc ? 0.55 : 0.58) && t < (cuc ? 0.78 : 0.8)
+        const ft = clamp((t - (cuc ? 0.74 : 0.76)) / (cuc ? 0.26 : 0.24), 0, 1)
+        for (const p of entry.plants) {
+          const v = 0.9 + p.seed * 0.2
+          p.stem.scale.set(0.85 + t * 0.35, Math.max(0.001, h * v), 0.85 + t * 0.35)
+          p.stem.position.y = h * v / 2
+          p.cot.forEach((m, k) => {
+            m.visible = sprout > 0.02 && t < 0.35
+            m.scale.set(1.3 * sprout, 0.32 * sprout, 0.9 * sprout)
+            m.position.set(k ? 0.08 : -0.08, Math.max(0.02, h * 0.6), 0)
+            m.rotation.z = k ? -0.4 : 0.4
+          })
+          for (const l of p.leaves) {
+            const open = clamp((t - leafStart - l.at * 0.18) / 0.18, 0, 1) * emerge
+            l.mesh.visible = open > 0.02
+            const size = Math.max(0.001, open * v * (cuc ? 0.82 : 1.0))
+            l.mesh.scale.set(size, size * (cuc ? 0.3 : 0.34), size * (cuc ? 0.9 : 0.85))
+            l.mesh.position.set(l.side * (0.14 + size * 0.16), h * v * l.at, (l.side > 0 ? 0.06 : -0.06))
+            l.mesh.rotation.z = -l.side * 0.22
+          }
+          for (const f of p.flowers) {
+            f.mesh.visible = flowering
+            f.mesh.scale.setScalar(0.75 + p.seed * 0.4)
+            f.mesh.position.set(f.side * 0.16, Math.max(0.05, h * v * f.at), 0)
+          }
+          for (const fr of p.fruits) {
+            fr.mesh.visible = ft > 0.02
+            if (cuc) {
+              // 黄瓜：细长瓜条由短变长、下垂
+              const len = 0.3 + ft * 1.25
+              fr.mesh.scale.set(0.55 + ft * 0.5, len, 0.55 + ft * 0.5)
+              fr.mesh.position.set(fr.side * 0.18, Math.max(0.05, h * v * (0.45 + fr.seed * 0.3)) - len * 0.26, 0)
+              fr.mesh.rotation.z = fr.side * 0.12
+            } else {
+              // 番茄：青果膨大 → 分批转红成熟
+              const rip = clamp((ft - 0.3 - fr.seed * 0.35) / 0.6, 0, 1)
+              const size = 0.45 + ft * (0.95 + fr.seed * 0.5)
+              fr.mesh.scale.setScalar(size)
+              fr.mesh.position.set(fr.side * 0.2, Math.max(0.05, h * v * (0.4 + fr.seed * 0.35)), 0)
+              cTmp.copy(cGreen).lerp(cRed, rip)
+              fr.mat.color.copy(cTmp)
+            }
+          }
         }
       }
     }

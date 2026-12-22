@@ -4,8 +4,7 @@ import { farm, setView, togglePause } from '../store/farmStore.js'
 const tabs = [
   { key: 'overview', label: '园区总览' },
   { key: 'greenhouse', label: '智慧温室' },
-  { key: 'garden', label: '共享菜园' },
-  { key: 'factory', label: '植物工厂' }
+  { key: 'garden', label: '共享菜园' }
 ]
 const W = { sunny: '☀', cloudy: '☁', rain: '☂' }
 </script>

@@ -1,7 +1,7 @@
 // 仿真引擎：环境模拟 + 自动化规则 + 作物生长 + 园丁任务
 // 纯 JS，不依赖 Vue / Three；UI 与 3D 场景都从这里读取状态
 import { TimeSystem } from './TimeSystem.js'
-import { Crop, STAGES } from './Crop.js'
+import { Crop, STAGES, CROPS, CROP_TYPES } from './Crop.js'
 
 export const SPEEDS = [1, 60, 600, 3600]
 export const SPEED_LABELS = { 1: '1x', 60: '60x', 600: '600x', 3600: '3600x' }
@@ -14,8 +14,7 @@ export const RULES = {
   fan: { onTemp: 30, offTemp: 27 },                              // 风机：棚内超温通风
   weed: { alertCount: 6, perPlotMax: 5 },                        // 杂草：累计达到阈值派园丁除草
   garden: { soilLow: 45, soilHigh: 68, schedule: [6, 18] },      // 菜园喷灌：阈值触发 + 每日定时
-  bug: { from: 18.5, to: 5.5 },                                  // 灭虫灯：夜间自动开启（物理灭虫）
-  factory: { lightFrom: 6, lightTo: 22, fanOnTemp: 26, fanOffTemp: 24, nutrientEveryH: 2 } // 工厂：光周期/通风/营养液
+  bug: { from: 18.5, to: 5.5 }                                   // 灭虫灯：夜间自动开启（物理灭虫）
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
@@ -23,9 +22,10 @@ const lerp = (a, b, t) => a + (b - a) * t
 const rand = (a, b) => a + Math.random() * (b - a)
 
 class GreenhouseRow {
-  constructor(i, x, z, progress) {
+  constructor(i, x, z, progress, type) {
     this.i = i; this.x = x; this.z = z
-    this.crop = new Crop(7, progress)
+    this.type = type
+    this.crop = new Crop(0, progress, type)
   }
 }
 
@@ -70,11 +70,10 @@ export const engine = {
   env: { temp: 24, humidity: 66, lux: 8000, co2: 420, soil: 58 },
   gh: { temp: 26, humidity: 72, shadeDeploy: 0, shadeMode: 'open', lightsOn: false, fansOn: false, irrigating: false, rows: [] },
   garden: { sprinklersOn: false, bugsOn: true, plots: [] },
-  factory: { lightsOn: true, fansOn: false, nutrientOn: false, temp: 27 },
   // 温室内土壤传感器 S-01：土温 / 含水 / EC / pH / 电量
   soilSensor: { temp: 22.6, moisture: 58, ec: 1.8, ph: 6.4, battery: 96 },
 
-  manual: { shade: null, lights: null, fans: null, spray: null, gardenSpray: null, bugs: null, fLights: null, fFans: null, fNutrient: null },
+  manual: { shade: null, lights: null, fans: null, spray: null, gardenSpray: null, bugs: null },
 
   worker: {
     x: -12, z: 10, state: 'idle', // idle | walk | work | free
@@ -87,10 +86,10 @@ export const engine = {
   events: [],
 
   init() {
-    // 温室 6 行番茄，错峰生长，便于观察完整周期
+    // 温室 6 行、三种作物错行混种（生菜 3.5d / 黄瓜 5d / 番茄 7d），错峰生长便于观察完整周期
     const prog = [0.12, 0.34, 0.55, 0.72, 0.93, 0.02]
     for (let i = 0; i < 6; i++) {
-      this.gh.rows.push(new GreenhouseRow(i + 1, -37 + i * 4.6, 0, prog[i]))
+      this.gh.rows.push(new GreenhouseRow(i + 1, -37 + i * 4.6, 0, prog[i], CROP_TYPES[i % 3]))
     }
     // 共享菜园 16 块（4x4），12 已认领 / 4 待认领
     for (let r = 0; r < 4; r++) {
@@ -104,7 +103,7 @@ export const engine = {
       this.series.water24.push(Math.round(5 + 4 * Math.max(0, Math.sin((i - 8) / 24 * Math.PI * 2)) + rand(-1, 1)))
     }
     this.lastDayKey = this.time.dayKey
-    this.pushEvent('数字孪生系统已连接，207 台设备在线', 'ok')
+    this.pushEvent('数字孪生系统已连接，195 台设备在线', 'ok')
     this.pushEvent('温室土壤传感器 S-01 上线：回传土温 / 含水 / EC / pH', 'ok')
     this.pushEvent('自动化策略已加载：遮阳 / 补光 / 浇水 / 通风 / 除草', 'info')
   },
@@ -128,6 +127,30 @@ export const engine = {
   },
 
   setManual(key, val) { this.manual[key] = val },
+
+  /** 调试/演示：设置指定温室行的生长进度 0..1，立即反映到 3D 场景与面板 */
+  setCropProgress(rowNo, progress) {
+    const row = this.gh.rows.find((r) => r.i === Number(rowNo))
+    if (!row) return false
+    const g = clamp(Number(progress) || 0, 0, 1)
+    row.crop.reset(g)
+    if (g >= 1) row.crop.addHour(0, 1)
+    const name = CROPS[row.type].name
+    this.pushEvent(row.crop.ripe
+      ? `手动干预：第 ${rowNo} 行${name}已一键成熟，等待采收`
+      : `手动干预：第 ${rowNo} 行${name}生长进度设为 ${Math.round(g * 100)}%`, 'info')
+    return true
+  },
+
+  /** 调试/演示：一键让全部温室行成熟 */
+  ripenAllCrops() {
+    for (const row of this.gh.rows) {
+      row.crop.reset(1)
+      row.crop.addHour(0, 1)
+    }
+    this.pushEvent(`手动干预：${this.gh.rows.length} 行温室作物全部成熟`, 'info')
+    return this.gh.rows.length
+  },
 
   /** 巡园模式：园丁交由玩家操控，自动任务排队 */
   setPlayerMode(on) {
@@ -332,39 +355,6 @@ export const engine = {
       this.pushEvent(wantBug ? '入夜：菜园灭虫灯自动开启（物理灭虫）' : '白天：菜园灭虫灯自动关闭', 'info')
     }
 
-    // —— 植物工厂：LED 层架补光（16h 光周期）——
-    const f = this.factory
-    let wantFL
-    if (m.fLights !== null) wantFL = m.fLights
-    else wantFL = h >= RULES.factory.lightFrom && h < RULES.factory.lightTo
-    if (wantFL !== f.lightsOn) {
-      f.lightsOn = wantFL
-      this.pushEvent(wantFL
-        ? `工厂进入光照期（${RULES.factory.lightFrom}:00–${RULES.factory.lightTo}:00），LED 层架开启`
-        : '工厂光照期结束，LED 层架关闭', 'info')
-    }
-
-    // —— 工厂通风空调（温度迟滞）——
-    f.temp = lerp(f.temp, e.temp + 2 + (f.lightsOn ? 4 : 0) - (f.fansOn ? 3 : 0), clamp(dtH, 0, 1))
-    let wantFF
-    if (m.fFans !== null) wantFF = m.fFans
-    else wantFF = f.fansOn ? f.temp > RULES.factory.fanOffTemp : f.temp > RULES.factory.fanOnTemp
-    if (wantFF !== f.fansOn) {
-      f.fansOn = wantFF
-      this.pushEvent(wantFF
-        ? `工厂温度 ${f.temp.toFixed(1)}℃ 偏高，通风空调启动`
-        : `工厂温度回落至 ${f.temp.toFixed(1)}℃，通风空调停机`, wantFF ? 'warn' : 'info')
-    }
-
-    // —— 工厂营养液循环（每 2h 一轮 30min）——
-    let wantFN
-    if (m.fNutrient !== null) wantFN = m.fNutrient
-    else wantFN = hh % RULES.factory.nutrientEveryH === 0 && (h - hh) < 0.5
-    if (wantFN !== f.nutrientOn) {
-      f.nutrientOn = wantFN
-      this.pushEvent(wantFN ? '营养液循环泵启动（水肥一体化供给层架）' : '营养液循环完成，泵组待机', 'info')
-    }
-
     // —— 杂草滋生 ——
     this.weedAcc += dtH * 0.55
     while (this.weedAcc >= 1) {
@@ -418,7 +408,7 @@ export const engine = {
       this.forceWeed = false
       if (weedPlot) task = { type: 'weeding', label: `清理 ${weedPlot.id} 号地块杂草`, plot: weedPlot.id, x: weedPlot.x, z: weedPlot.z + 2.2, work: 0.3 }
     } else if (ripeRow) {
-      task = { type: 'harvest', label: `采收第 ${ripeRow.i} 行成熟番茄`, row: ripeRow.i, x: ripeRow.x, z: ripeRow.z + 2.4, work: 0.35 }
+      task = { type: 'harvest', label: `采收第 ${ripeRow.i} 行成熟${CROPS[ripeRow.type].name}`, row: ripeRow.i, x: ripeRow.x, z: ripeRow.z + 2.4, work: 0.35 }
     } else if (weedPlot && this.warnedWeeds) {
       task = { type: 'weeding', label: `清理 ${weedPlot.id} 号地块杂草`, plot: weedPlot.id, x: weedPlot.x, z: weedPlot.z + 2.2, work: 0.3 }
     } else if (this.simHoursTotal >= this.nextInspectAt) {
@@ -443,12 +433,17 @@ export const engine = {
     if (!t) return
     if (t.type === 'patrol') { w.patrolIdx++; return }
     if (t.type === 'harvest') {
-      const kg = Math.round(rand(8, 15))
-      this.stats.todayYield += kg
-      this.stats.totalYield += kg
       const row = this.gh.rows.find((r) => r.i === t.row)
-      if (row) row.crop.reset(0.01)
-      this.pushEvent(`采收完成：第 ${t.row} 行番茄 +${kg}kg，已重新补苗`, 'ok')
+      if (row) {
+        const name = CROPS[row.type].name
+        const [lo, hi] = CROPS[row.type].yieldKg
+        const kg = Math.round(rand(lo, hi))
+        this.stats.todayYield += kg
+        this.stats.totalYield += kg
+        row.type = CROP_TYPES[(CROP_TYPES.indexOf(row.type) + 1) % CROP_TYPES.length]
+        row.crop.set(row.type, 0.01)
+        this.pushEvent(`采收完成：第 ${t.row} 行${name} +${kg}kg，换茬改种${CROPS[row.type].name}`, 'ok')
+      }
     } else if (t.type === 'weeding') {
       const plot = this.garden.plots.find((p) => p.id === t.plot)
       if (plot) plot.weeds = Math.max(0, plot.weeds - 3)
@@ -461,10 +456,10 @@ export const engine = {
   },
 
   _meters(dtH) {
-    const g = this.gh, f = this.factory
+    const g = this.gh
     this.stats.power += dtH * (4 + (g.lightsOn ? 18 : 0) + (g.fansOn ? 6 : 0) + (g.irrigating ? 3 : 0) + (this.garden.sprinklersOn ? 5 : 0)
-      + (f.lightsOn ? 25 : 0) + (f.fansOn ? 8 : 0) + (f.nutrientOn ? 4 : 0) + (this.garden.bugsOn ? 1 : 0))
-    this.stats.water += dtH * ((g.irrigating ? 3 : 0) + (this.garden.sprinklersOn ? 5 : 0) + (f.nutrientOn ? 2 : 0))
+      + (this.garden.bugsOn ? 1 : 0))
+    this.stats.water += dtH * ((g.irrigating ? 3 : 0) + (this.garden.sprinklersOn ? 5 : 0))
     const bucket = Math.floor(this.simHoursTotal)
     if (bucket !== this.lastHourBucket) {
       this.lastHourBucket = bucket
@@ -487,18 +482,22 @@ export const engine = {
       gh: {
         temp: g.temp, humidity: g.humidity, shadeDeploy: g.shadeDeploy, shadeMode: g.shadeMode,
         lightsOn: g.lightsOn, fansOn: g.fansOn, irrigating: g.irrigating,
-        rows: g.rows.map((r) => ({ i: r.i, stage: r.crop.stageName, g: r.crop.g, ripe: r.crop.ripe }))
+        rows: g.rows.map((r) => ({
+          i: r.i, type: r.type, name: CROPS[r.type].name, icon: CROPS[r.type].icon, color: CROPS[r.type].color,
+          stage: r.crop.stageName, stageIdx: r.crop.stage, stageProgress: r.crop.stageProgress,
+          g: r.crop.g, ripe: r.crop.ripe, cycleDays: r.crop.cycleDays,
+          ageDays: r.crop.ageDays, daysLeft: r.crop.daysLeft
+        }))
       },
       garden: {
         sprinklersOn: this.garden.sprinklersOn, bugsOn: this.garden.bugsOn, weeds: weedTotal,
         claimed: claimed.length, total: this.garden.plots.length,
         ripeCount: claimed.filter((p) => p.crop.ripe).length
       },
-      factory: { ...this.factory },
       soilSensor: { ...this.soilSensor },
       devices: {
         sensors: { run: 117 + (g.lightsOn ? 1 : 0), idle: 1, warn: g.irrigating ? 2 : 1, off: 2 },
-        controls: { run: 80 + (g.fansOn ? 2 : 0) + (this.factory.fansOn ? 1 : 0) + (this.factory.nutrientOn ? 1 : 0), idle: 3, warn: 1, off: 2 }
+        controls: { run: 70 + (g.fansOn ? 2 : 0), idle: 2, warn: 1, off: 1 }
       },
       stats: { ...this.stats, todayYield: Math.round(this.stats.todayYield) },
       series: { power24: [...this.series.power24], water24: [...this.series.water24], yield7: [...this.series.yield7] },

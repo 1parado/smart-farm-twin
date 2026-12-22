@@ -6,10 +6,9 @@ const rnd = (a, b) => a + Math.random() * (b - a)
 const BLOCKS = [
   [-41, -9, -9, 9],      // 温室 A
   [-39, -11, -33, -19],  // 温室 B
-  [34, 62, -25, -11],    // 植物工厂
   [-85, 95, 25, 39],     // 主路 + 大门
   [-7, 3, -53, 41],      // 支路
-  [-8, 64, 4, 12]        // 厂区路
+  [-8, 64, 4, 12]        // 园区道路
 ]
 function blocked(x, z, pad = 0.8) {
   if ((x - 66) ** 2 + (z - 46) ** 2 < (13.5 + pad) ** 2) return true // 水塘
@@ -58,9 +57,6 @@ export function buildTerrain(scene) {
   const branch = new THREE.Mesh(new THREE.PlaneGeometry(7, 90), roadMat)
   branch.rotation.x = -Math.PI / 2; branch.position.set(-2, 0.03, -6); branch.receiveShadow = true
   scene.add(branch)
-  const toFactory = new THREE.Mesh(new THREE.PlaneGeometry(70, 6), roadMat)
-  toFactory.rotation.x = -Math.PI / 2; toFactory.position.set(28, 0.03, 8); toFactory.receiveShadow = true
-  scene.add(toFactory)
 
   // 路肩碎石带
   const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x5a6168, roughness: 1 })

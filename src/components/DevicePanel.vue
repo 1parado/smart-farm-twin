@@ -4,7 +4,7 @@ import { farm } from '../store/farmStore.js'
 
 <template>
   <section class="panel">
-    <div class="panel-head">设备运行<span class="sub-r">共 207 台</span></div>
+    <div class="panel-head">设备运行<span class="sub-r">共 195 台</span></div>
     <div class="dev">
       <div class="devrow">
         <span class="dic sensors">监测</span>
@@ -34,11 +34,9 @@ import { farm } from '../store/farmStore.js'
         </div>
       </div>
       <div class="devrow">
-        <span class="dic factory">工厂</span>
+        <span class="dic status">田间</span>
         <div class="chips">
-          <span class="chip" :class="{ on: farm.snap.factory.lightsOn }">LED 补光</span>
-          <span class="chip" :class="{ on: farm.snap.factory.fansOn }">通风</span>
-          <span class="chip" :class="{ on: farm.snap.factory.nutrientOn }">营养液</span>
+          <span class="chip" :class="{ on: farm.snap.garden.sprinklersOn }">喷灌</span>
           <span class="chip" :class="{ on: farm.snap.garden.bugsOn }">灭虫灯</span>
         </div>
       </div>
@@ -53,7 +51,6 @@ import { farm } from '../store/farmStore.js'
 .dic.sensors { background: rgba(75, 227, 180, 0.16); }
 .dic.controls { background: rgba(84, 165, 230, 0.18); }
 .dic.status { background: rgba(143, 180, 217, 0.14); }
-.dic.factory { background: rgba(176, 75, 227, 0.18); }
 .dnums { display: flex; gap: 10px; font-size: 11px; color: var(--text2); flex-wrap: wrap; }
 .dnums span { display: flex; align-items: center; gap: 4px; }
 .dnums i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }

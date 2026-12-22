@@ -5,8 +5,7 @@ export const DEVICES = [
   { id: 'weather', name: '园区气象站', icon: '🌤', pos: [4, 1.5, 20], radius: 3, keys: [], readonly: true },
   { id: 'fert', name: '水肥一体机', icon: '🧪', pos: [-10, 1.2, 10], radius: 3.2, keys: ['spray'] },
   { id: 'gSpray', name: '菜园喷灌首部', icon: '💦', pos: [22, 0.9, 19], radius: 6, keys: ['gardenSpray'] },
-  { id: 'bugLamp', name: '菜园灭虫灯', icon: '🪲', pos: [11, 1.5, 19], radius: 2.5, keys: ['bugs'] },
-  { id: 'factCtrl', name: '植物工厂控制柜', icon: '🏭', pos: [32.5, 1.2, -12], radius: 3, keys: ['fLights', 'fFans', 'fNutrient'] }
+  { id: 'bugLamp', name: '菜园灭虫灯', icon: '🪲', pos: [11, 1.5, 19], radius: 2.5, keys: ['bugs'] }
 ]
 
 // 各设备可接管设备的展示元数据（与 DeviceControls 文案一致）
@@ -16,10 +15,7 @@ export const DEVICE_META = {
   fans: { label: '风机', icon: '🌀', on: (s) => s.gh.fansOn },
   spray: { label: '喷淋', icon: '💧', on: (s) => s.gh.irrigating },
   gardenSpray: { label: '喷灌', icon: '💦', on: (s) => s.garden.sprinklersOn },
-  bugs: { label: '灭虫灯', icon: '🪲', on: (s) => s.garden.bugsOn },
-  fLights: { label: 'LED 补光', icon: '🌈', on: (s) => s.factory.lightsOn },
-  fFans: { label: '通风空调', icon: '🌀', on: (s) => s.factory.fansOn },
-  fNutrient: { label: '营养液泵', icon: '🧪', on: (s) => s.factory.nutrientOn }
+  bugs: { label: '灭虫灯', icon: '🪲', on: (s) => s.garden.bugsOn }
 }
 
 // 只读设备的实时读数（从 farm.snap 取）
@@ -37,8 +33,6 @@ export function deviceReads(id, s) {
       return [['土壤湿度', s.env.soil.toFixed(0) + '%'], ['喷头', '4 组 · 轮灌'], ['今日用水', s.stats.water.toFixed(0) + ' m³']]
     case 'bugLamp':
       return [['灯头', '2 盏 · 365nm'], ['状态', s.garden.bugsOn ? '夜间诱虫中' : '白天待机'], ['今日诱虫', '约 ' + (s.garden.bugsOn ? 240 : 180) + ' 只']]
-    case 'factCtrl':
-      return [['舱温', s.factory.temp.toFixed(1) + '°C'], ['LED 功率', (s.factory.lightsOn ? 42 : 0) + ' kW'], ['光照期', '06:00–22:00'], ['循环周期', '2h 一轮 / 30min']]
     default:
       return []
   }
