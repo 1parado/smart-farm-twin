@@ -1,0 +1,9 @@
+node_modules
+dist
+.playwright-cli
+shots
+*.log
+.sites-prepare.json
+.智慧农业·数字孪生大屏.qoder.site
+resp-shots.cjs
+shots.cjs
