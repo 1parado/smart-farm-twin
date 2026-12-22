@@ -77,16 +77,18 @@ export class PlayerControls {
     if (!this.blocked) {
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) mz += 1
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) mz -= 1
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1
+      // 相机位于角色后方，屏幕右方对应局部 -X：D/→ 向右，A/← 向左
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx += 1
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx -= 1
     }
     const run = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
     const speed = (run ? 6.2 : 2.4)
     this.moving = (mx !== 0 || mz !== 0) && !this.blocked
 
     if (this.moving) {
-      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw) // 前方
-      const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw) // 右方
+      // 相机位于角色后方：前方 (sin(yaw), cos(yaw))，右方 (cos(yaw), -sin(yaw))
+      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw)
+      const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw)
       const len = Math.hypot(mx, mz)
       const dirX = (fx * mz + rx * mx) / len
       const dirZ = (fz * mz + rz * mx) / len
