@@ -40,18 +40,26 @@ import { farm, ackAlerts } from '../store/farmStore.js'
 </template>
 
 <style scoped>
-.rail { position: absolute; left: 22px; top: 150px; z-index: 16; display: flex; flex-direction: column; gap: 26px; }
-.stat { display: flex; align-items: center; gap: 12px; position: relative; }
+.rail {
+  position: absolute; left: 20px; top: 164px; z-index: 16;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 12px 14px; border-radius: var(--radius);
+  background: linear-gradient(180deg, rgba(13, 34, 40, 0.82), rgba(7, 19, 24, 0.88));
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--shadow);
+}
+.stat { display: flex; align-items: center; gap: 10px; position: relative; }
 .ic {
-  width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
-  border: 1px solid var(--border); background: rgba(9, 22, 26, 0.6);
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  border: 1px solid var(--border); background: rgba(75, 227, 180, 0.06);
 }
 .ic.green { color: var(--accent); }
 .ic.blue { color: var(--series2); }
 .ic.amber { color: var(--warn); }
-.lab { font-size: 12px; color: var(--text2); margin-bottom: 2px; }
-.val { font-size: 26px; font-weight: 700; color: var(--text); line-height: 1; font-variant-numeric: tabular-nums; }
-.unit { font-size: 12px; color: var(--text2); margin-left: 3px; font-weight: 400; }
+.lab { font-size: 11px; color: var(--text2); margin-bottom: 2px; }
+.val { font-size: 20px; font-weight: 700; color: var(--text); line-height: 1; font-variant-numeric: tabular-nums; }
+.unit { font-size: 11px; color: var(--text2); margin-left: 3px; font-weight: 400; }
 .stat.alert .val { color: var(--warn); }
 .ack {
   margin-left: 8px; vertical-align: middle;
@@ -60,8 +68,10 @@ import { farm, ackAlerts } from '../store/farmStore.js'
 }
 .ack:hover { background: rgba(245, 200, 107, 0.24); }
 @media (max-width: 1279px) {
-  .rail { left: 14px; gap: 18px; }
-  .ic { width: 34px; height: 34px; }
-  .val { font-size: 20px; }
+  .rail { left: 12px; top: 150px; gap: 8px; padding: 9px 10px; }
+  .ic { width: 28px; height: 28px; }
+  .ic svg { width: 16px; height: 16px; }
+  .val { font-size: 17px; }
+  .lab { font-size: 10px; }
 }
 </style>

@@ -38,9 +38,10 @@ onBeforeUnmount(() => unbindSurveillance())
 
 <style scoped>
 .cam {
-  position: absolute; right: 22px; top: 84px; width: 268px; z-index: 17;
-  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
-  backdrop-filter: blur(6px); overflow: hidden;
+  position: absolute; right: 20px; top: 76px; width: 280px; z-index: 17;
+  background: linear-gradient(180deg, rgba(13, 34, 40, 0.9), rgba(7, 19, 24, 0.92));
+  border: 1px solid var(--border); border-radius: var(--radius);
+  backdrop-filter: blur(10px); overflow: hidden; box-shadow: var(--shadow);
 }
 .tabs { display: flex; }
 .tabs button { flex: 1; font-size: 12px; padding: 8px; cursor: pointer; color: var(--text2); background: transparent; border: none; border-bottom: 2px solid transparent; }
@@ -69,7 +70,7 @@ onBeforeUnmount(() => unbindSurveillance())
 .cam.fluid { position: static; width: 100%; border: none; border-radius: 8px; backdrop-filter: none; }
 .cam.fluid .feed { height: auto; aspect-ratio: 16 / 9; }
 @media (max-width: 1279px) {
-  .cam { right: 14px; top: 78px; width: 224px; }
+  .cam { right: 12px; top: 70px; width: 236px; }
   .feed { height: 126px; }
 }
 </style>

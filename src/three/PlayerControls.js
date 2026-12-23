@@ -16,12 +16,13 @@ const WALLS = [
 ]
 
 export class PlayerControls {
-  constructor({ mgr, workerMesh, workerPos, dom, onInteract, onEscape }) {
+  constructor({ mgr, workerMesh, workerPos, dom, onInteract, onEscape, onManualMove }) {
     this.mgr = mgr
     this.workerMesh = workerMesh
     this.pos = workerPos
     this.onInteract = onInteract
     this.onEscape = onEscape
+    this.onManualMove = onManualMove
     this._dom = dom
 
     this.active = false
@@ -33,11 +34,16 @@ export class PlayerControls {
     this.keys = new Set()
     this._dragging = false
     this._camInit = false
+    this.autoTarget = null
 
     this._down = (e) => {
       if (!this.active) return
       if (e.isComposing) return
       this.keys.add(e.code)
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        this.autoTarget = null
+        if (this.onManualMove) this.onManualMove()
+      }
       if (e.code === 'KeyE' && !this.blocked) this.onInteract()
       if (e.code === 'Escape') this.onEscape()
       if (e.code.startsWith('Arrow')) e.preventDefault()
@@ -65,7 +71,20 @@ export class PlayerControls {
     const dz = this.pos.z - this.mgr.camera.position.z
     this.yaw = Math.atan2(dx, dz)
     this._camInit = false
+    this.autoTarget = null
     this.active = true
+  }
+
+  /** 瞬移园丁并让相机重新对齐 */
+  warp(x, z) {
+    this.pos.x = x; this.pos.z = z
+    this.autoTarget = null
+    this._camInit = false
+  }
+
+  /** 自动走向目标点（点击地块小地图时使用，按方向键可随时接管） */
+  walkTo(x, z) {
+    this.autoTarget = { x, z }
   }
 
   update(dt) {
@@ -82,16 +101,32 @@ export class PlayerControls {
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx -= 1
     }
     const run = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
-    const speed = (run ? 6.2 : 2.4)
-    this.moving = (mx !== 0 || mz !== 0) && !this.blocked
+    const manual = (mx !== 0 || mz !== 0) && !this.blocked
+    let speed = run ? 6.2 : 2.4
+    let dirX = 0, dirZ = 0
+    this.moving = manual
 
-    if (this.moving) {
+    if (manual) {
       // 相机位于角色后方：前方 (sin(yaw), cos(yaw))，右方 (cos(yaw), -sin(yaw))
       const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw)
       const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw)
       const len = Math.hypot(mx, mz)
-      const dirX = (fx * mz + rx * mx) / len
-      const dirZ = (fz * mz + rz * mx) / len
+      dirX = (fx * mz + rx * mx) / len
+      dirZ = (fz * mz + rz * mx) / len
+    } else if (this.autoTarget && !this.blocked) {
+      const tx = this.autoTarget.x - this.pos.x
+      const tz = this.autoTarget.z - this.pos.z
+      const d = Math.hypot(tx, tz)
+      if (d < 0.3) {
+        this.autoTarget = null
+      } else {
+        dirX = tx / d; dirZ = tz / d
+        speed = 3.4
+        this.moving = true
+      }
+    }
+
+    if (this.moving) {
       this.pos.x = clamp(this.pos.x + dirX * speed * dt, -150, 150)
       this.pos.z = clamp(this.pos.z + dirZ * speed * dt, -150, 150)
       this._collide(0.5)

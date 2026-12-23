@@ -68,7 +68,7 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
   for (const sz of [-1, 1]) {
     const roof = new THREE.Mesh(new THREE.PlaneGeometry(length, slopeLen), MAT.glass)
     roof.position.set(0, (wallH + ridgeH) / 2 + 0.38, sz * run / 2)
-    roof.rotation.x = -Math.PI / 2 - sz * ang
+    roof.rotation.x = sz * (Math.PI / 2 + ang)
     g.add(roof)
     roofMats.push(roof)
   }
@@ -97,6 +97,32 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
     g.add(purlin)
   }
 
+  // —— 屋顶天窗（屋脊两侧顶掀式，开合角度由 gh.ventOpen 驱动）——
+  // 铰链放在屋脊下方，沿屋面方向布置；打开时向屋脊外侧掀开形成通风口
+  const vents = []
+  const ventGeo = new THREE.PlaneGeometry(length - 1.2, slopeLen * 0.42)
+  ventGeo.translate(0, slopeLen * 0.21, 0)
+  for (const sz of [-1, 1]) {
+    const hinge = new THREE.Group()
+    hinge.position.set(0, ridgeH + 0.42, sz * 0.18)
+    hinge.rotation.x = sz * (Math.PI / 2 + ang)
+    const panel = new THREE.Mesh(ventGeo, new THREE.MeshPhysicalMaterial({
+      color: 0xbddfe8, transparent: true, opacity: 0.42, roughness: 0.08, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false
+    }))
+    // 天窗铝框（底边 + 两侧）
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(length - 1.2, 0.09, 0.09), MAT.frame)
+    frame.position.set(0, slopeLen * 0.42, 0)
+    panel.add(frame)
+    for (const fx of [-(length - 1.2) / 2, (length - 1.2) / 2]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.09, slopeLen * 0.42, 0.09), MAT.frame)
+      side.position.set(fx, slopeLen * 0.21, 0)
+      panel.add(side)
+    }
+    hinge.add(panel)
+    g.add(hinge)
+    vents.push({ hinge, panel, sz })
+  }
+
   // —— 外遮阳帘：从檐口向屋脊展开 ——
   const shades = []
   for (const sz of [-1, 1]) {
@@ -104,7 +130,7 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
     geo.translate(0, slopeLen / 2, 0)
     const holder = new THREE.Group()
     holder.position.set(0, wallH + 0.45, sz * halfW)
-    holder.rotation.x = -Math.PI / 2 - sz * ang
+    holder.rotation.x = sz * (ang - Math.PI / 2)
     const mesh = new THREE.Mesh(geo, MAT.shade)
     mesh.scale.y = 0.001
     holder.add(mesh)
@@ -128,7 +154,7 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
   door.position.set(0, 0.35, halfW + 0.05)
   g.add(door)
 
-  const out = { group: g, shades, lightsOn: 0, fans: [], lightBars: [], pointLights: [], plants: [], rows: [], dripLines: [], substrateMats: [] }
+  const out = { group: g, shades, vents, lightsOn: 0, fans: [], lightBars: [], pointLights: [], plants: [], rows: [], dripLines: [], substrateMats: [] }
   let buildRowPlants = null
 
   if (detail) {
@@ -268,11 +294,12 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
       buildRowPlants(entry, rx)
       const tagEl = document.createElement('div')
       tagEl.className = 'row-tag'
-      tagEl.style.display = 'none'
       const tagObj = new CSS2DObject(tagEl)
       tagObj.position.set(rx, 3.45, 6.9)
+      tagObj.visible = false
       g.add(tagObj)
       entry.tagEl = tagEl
+      entry.tagObj = tagObj
       entry._tagTx = ''
       entry.pop = 0
       out.plants.push(entry)
@@ -346,13 +373,24 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
 
     const tagEl = document.createElement('div')
     tagEl.className = 'sensor-tag'
-    tagEl.style.display = 'none'
     const tagObj = new CSS2DObject(tagEl)
     tagObj.position.set(-10.4, 2.15, -4.2)
+    tagObj.visible = false
     g.add(tagObj)
     out.sensorTag = tagEl
+    out.sensorTagObj = tagObj
     out.sensorScreen = sScreenMat
     out.sensorTx = sTx.material
+
+    // 天窗状态牌（仅温室视角显示）
+    const ventTagEl = document.createElement('div')
+    ventTagEl.className = 'sensor-tag vent-tag'
+    const ventTagObj = new CSS2DObject(ventTagEl)
+    ventTagObj.position.set(0, ridgeH + 1.25, 0)
+    ventTagObj.visible = false
+    g.add(ventTagObj)
+    out.ventTag = ventTagEl
+    out.ventTagObj = ventTagObj
 
     // 室内地坪（水泥）+ 端头储液桶 + 工具架
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(length - 1, width - 1), new THREE.MeshStandardMaterial({ color: 0x979d97, roughness: 0.95 }))
@@ -414,6 +452,12 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
   }
 
   out.update = (gh, soil, dt, night = 0, sensor = null) => {
+    // 屋顶天窗：沿屋面闭合，按开合度向屋脊外侧顶掀
+    const vo = clamp(gh.ventOpen || 0, 0, 1)
+    for (const v of out.vents) {
+      v.hinge.rotation.x = v.sz * (Math.PI / 2 + ang - vo * 0.95)
+      v.panel.material.opacity = 0.38 + vo * 0.12
+    }
     // 遮阳帘
     for (const s of out.shades) s.scale.y = Math.max(0.001, gh.shadeDeploy)
     // 补光灯
@@ -432,9 +476,10 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
     if (out.sensorScreen) out.sensorScreen.emissiveIntensity = 0.9 + Math.sin(performance.now() / 500) * 0.3
     if (out.sensorTx) out.sensorTx.emissiveIntensity = 1.4 + Math.sin(performance.now() / 220) * 1.0
     if (out.sensorTag) {
+      if (out.sensorTagObj) out.sensorTagObj.visible = !!sensor
       if (sensor) {
         const now = performance.now()
-        if (out.sensorTag.style.display === 'none' || now - (out._tagT || 0) > 400) {
+        if (now - (out._tagT || 0) > 400) {
           out._tagT = now
           out.sensorTag.textContent = ''
           const b = document.createElement('b')
@@ -454,8 +499,26 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
             out.sensorTag.appendChild(s)
           }
         }
-        out.sensorTag.style.display = ''
-      } else out.sensorTag.style.display = 'none'
+      }
+    }
+    // 天窗状态牌（温室视角）
+    if (out.ventTag) {
+      if (out.ventTagObj) out.ventTagObj.visible = !!sensor
+      if (sensor) {
+        const now = performance.now()
+        if (now - (out._ventTagT || 0) > 350) {
+          out._ventTagT = now
+          const open = gh.ventMode === 'open'
+          out.ventTag.classList.toggle('open', open)
+          out.ventTag.textContent = ''
+          const b = document.createElement('b')
+          b.textContent = `🪟 天窗${open ? '开启 ' + Math.round(vo * 100) + '%' : '关闭'}`
+          out.ventTag.appendChild(b)
+          const line = document.createElement('span')
+          line.textContent = `棚内 ${gh.temp.toFixed(1)}℃ / ${gh.humidity.toFixed(0)}% · ${gh.ventReason}`
+          out.ventTag.appendChild(line)
+        }
+      }
     }
     // 作物生长（三品种各自的形态变化；采收换茬后自动重建）
     const showTag = !!sensor
@@ -483,8 +546,8 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
           bar.appendChild(fill)
           entry.tagEl.appendChild(bar)
         }
-        entry.tagEl.style.display = ''
-      } else if (entry.tagEl.style.display !== 'none') entry.tagEl.style.display = 'none'
+        if (entry.tagObj) entry.tagObj.visible = true
+      } else if (entry.tagObj) entry.tagObj.visible = false
 
       // 换茬后的破土/生长动画：新一茬从基质里逐渐长出
       if (entry._prevG !== undefined && gg < entry._prevG - 0.2) entry.pop = 1

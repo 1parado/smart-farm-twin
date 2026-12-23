@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { engine } from '../sim/engine.js'
-import { farm, setNear, openDevice, closeDevice } from '../store/farmStore.js'
+import { farm, setNear, setNearPlot, openDevice, closeDevice, interactPlot } from '../store/farmStore.js'
 import { SceneManager } from './SceneManager.js'
 import { PlayerControls } from './PlayerControls.js'
 import { Sky } from './Sky.js'
@@ -88,14 +88,27 @@ export class FarmScene {
     this.patrol = false
     this._savedCam = null
     this._nearId = null
+    this._nearPlot = null
     this._tick = 0
+    this._workAnim = 0
     this.player = new PlayerControls({
       mgr: this.mgr,
       workerMesh: this.worker.mesh,
       workerPos: this.workerPos,
       dom: this.mgr.renderer.domElement,
-      onInteract: () => { if (this._nearId) openDevice(this._nearId) },
-      onEscape: () => closeDevice()
+      onInteract: () => {
+        if (this._nearPlot) {
+          const p = engine.getPlot(this._nearPlot)
+          if (p) {
+            // 面向地块并播放劳作动作
+            this.worker.mesh.rotation.y = Math.atan2(p.x - this.workerPos.x, p.z - this.workerPos.z)
+            this._workAnim = 0.75
+          }
+          interactPlot(this._nearPlot)
+        } else if (this._nearId) openDevice(this._nearId)
+      },
+      onEscape: () => closeDevice(),
+      onManualMove: () => { farm.focusPlot = null }
     })
     window.__farmScene = this
     window.__farmEngine = engine
@@ -107,11 +120,14 @@ export class FarmScene {
     engine.setPlayerMode(on)
     closeDevice()
     this._setNear(null)
+    setNearPlot(null)
     if (on) {
       this._savedCam = { pos: this.mgr.camera.position.toArray(), target: this.mgr.controls.target.toArray() }
       this.mgr.controls.autoRotate = false
       this.mgr.controls.enabled = false
       if (this.tour) { this.tour = false; farm.tour = false }
+      // 从菜园视角进入巡园时，直接把园丁带到菜园旁，方便立即操作
+      if (this.view === 'garden') this.player.warp(21.5, 23.6)
       this.player.begin()
     } else {
       this.player.active = false
@@ -124,6 +140,27 @@ export class FarmScene {
     if (id === this._nearId) return
     this._nearId = id
     setNear(id)
+  }
+
+  _setNearPlot(id) {
+    if (id === this._nearPlot) return
+    this._nearPlot = id
+    setNearPlot(id)
+  }
+
+  /** 巡园模式：让园丁自动走向指定地块旁 */
+  walkToPlot(id) {
+    const p = engine.getPlot(id)
+    if (!p || !this.patrol) return
+    this.player.walkTo(p.x, p.z + 1.9)
+  }
+
+  /** 巡园模式：把园丁直接带到菜园旁 */
+  teleportToGarden() {
+    if (!this.patrol) return
+    this.player.warp(21.5, 23.6)
+    this.workerPos.set(21.5, 0, 23.6)
+    engine.worker.x = 21.5; engine.worker.z = 23.6
   }
 
   setSurveillance(canvas, camKey) {
@@ -194,7 +231,7 @@ export class FarmScene {
     this.sky.updateRain(dt)
 
     // 曝光随昼夜 + 雨天地面/路面变湿
-    this.mgr.renderer.toneMappingExposure = 0.95 + daylight * 0.15
+    this.mgr.renderer.toneMappingExposure = 0.88 + daylight * 0.24
     this._wet = THREE.MathUtils.lerp(this._wet || 0, s.weather === 'rain' ? 1 : 0, Math.min(1, dt * 0.8))
     this.terrain.ground.material.roughness = 1 - this._wet * 0.65
     this.terrain.roadMat.roughness = 0.9 - this._wet * 0.62
@@ -205,6 +242,8 @@ export class FarmScene {
     this.ghB.update({ shadeDeploy: s.gh.shadeDeploy * 0.8, lightsOn: s.gh.lightsOn, fansOn: false, irrigating: false }, s.env.soil, dt, night)
 
     // 菜园 / 道具
+    this.garden.showTags(this.view === 'garden' && !this.patrol)
+    this.garden.setFocusPlot(this.patrol ? (farm.focusPlot || this._nearPlot) : null)
     this.garden.update(s.env.soil, s.garden.sprinklersOn, s.garden.bugsOn, dt)
     if (this.props.anemometer) this.props.anemometer.rotation.y += dt * (s.weather === 'rain' ? 9 : s.weather === 'cloudy' ? 4 : 1.5)
 
@@ -216,14 +255,25 @@ export class FarmScene {
     if (this.patrol) {
       this.player.blocked = !!farm.modal
       this.player.update(dt)
-      // 设备接近检测（每 3 帧）
+      // 设备 / 菜园地块接近检测（每 3 帧）
       if (++this._tick % 3 === 0 && !farm.modal) {
-        let best = null, bd = Infinity
-        for (const d of DEVICES) {
-          const dx = this.workerPos.x - d.pos[0], dz = this.workerPos.z - d.pos[2]
+        let plot = null, pd = Infinity
+        for (const p of engine.garden.plots) {
+          if (!p.claimed) continue
+          const dx = Math.max(0, Math.abs(this.workerPos.x - p.x) - 2.0)
+          const dz = Math.max(0, Math.abs(this.workerPos.z - p.z) - 1.6)
           const d2 = dx * dx + dz * dz
-          if (d2 < d.radius * d.radius && d2 < bd) { bd = d2; best = d.id }
+          if (d2 < 2.2 * 2.2 && d2 < pd) { pd = d2; plot = p.id }
         }
+        let best = null, bd = Infinity
+        if (!plot) {
+          for (const d of DEVICES) {
+            const dx = this.workerPos.x - d.pos[0], dz = this.workerPos.z - d.pos[2]
+            const d2 = dx * dx + dz * dz
+            if (d2 < d.radius * d.radius && d2 < bd) { bd = d2; best = d.id }
+          }
+        }
+        this._setNearPlot(plot)
         this._setNear(best)
       }
     } else if (w.state === 'walk') {
@@ -240,8 +290,9 @@ export class FarmScene {
     }
     this.worker.mesh.position.set(this.workerPos.x, 0, this.workerPos.z)
     this._t += dt
+    if (this._workAnim > 0) this._workAnim = Math.max(0, this._workAnim - dt)
     const walking = this.patrol ? this.player.moving : w.state === 'walk'
-    const working = !this.patrol && w.state === 'work'
+    const working = (!this.patrol && w.state === 'work') || this._workAnim > 0
     const swing = walking ? Math.sin(this._t * 9) * 0.7 : working ? Math.sin(this._t * 7) * 1.1 : Math.sin(this._t * 1.6) * 0.08
     this.worker.arms[0].rotation.x = swing
     this.worker.arms[1].rotation.x = -swing * (working ? 1.4 : 1)

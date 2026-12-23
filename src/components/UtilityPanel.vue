@@ -35,7 +35,7 @@ import SparkLine from './SparkLine.vue'
 </template>
 
 <style scoped>
-.util { display: flex; flex-direction: column; gap: 6px; }
+.util { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; height: calc(100% - 24px); }
 .uline { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .uinfo { display: flex; flex-direction: column; }
 .uinfo .k { font-size: 10px; color: var(--text2); }

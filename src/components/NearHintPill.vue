@@ -20,7 +20,7 @@ const dev = () => DEVICES.find((d) => d.id === farm.nearId)
 
 <style scoped>
 .near-pill {
-  position: absolute; bottom: 132px; left: 50%; transform: translateX(-50%); z-index: 18;
+  position: absolute; bottom: 214px; left: 50%; transform: translateX(-50%); z-index: 18;
   display: flex; align-items: center; gap: 9px; padding: 9px 16px;
   background: rgba(8, 26, 28, 0.92); border: 1px solid rgba(75, 227, 180, 0.55);
   border-radius: 24px; backdrop-filter: blur(8px);
@@ -36,6 +36,7 @@ const dev = () => DEVICES.find((d) => d.id === farm.nearId)
   border-radius: 4px; padding: 2px 7px; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
 }
 .nact { color: var(--text2); font-size: 12px; }
+.nsub { font-size: 11px; color: var(--text2); }
 .nclick {
   margin-left: 4px; font-size: 12px; padding: 4px 12px; border-radius: 14px; cursor: pointer;
   color: var(--accent); background: rgba(75, 227, 180, 0.12); border: 1px solid rgba(75, 227, 180, 0.5);

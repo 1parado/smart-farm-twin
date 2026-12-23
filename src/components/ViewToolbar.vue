@@ -17,7 +17,7 @@ import DeviceControls from './DeviceControls.vue'
   <div class="worker-pill" v-else>
     <template v-if="farm.patrol">
       <span class="wdot walk"></span>
-      巡园中：WASD 移动 · 按住左键转视角 · E 互动设备
+      巡园中：WASD 移动 · 按住左键转视角 · E 互动地块/设备
     </template>
     <template v-else>
       <span class="wdot" :class="farm.snap.worker.state"></span>
@@ -27,30 +27,33 @@ import DeviceControls from './DeviceControls.vue'
 </template>
 
 <style scoped>
-.chips-top { position: absolute; top: 118px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 17; }
+.chips-top { position: absolute; top: 120px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 17; }
 .chipbtn {
-  font-size: 12px; padding: 5px 14px; border-radius: 7px; cursor: pointer;
-  color: var(--text2); background: var(--bg-panel); border: 1px solid var(--border); backdrop-filter: blur(6px);
+  font-size: 12px; padding: 5px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+  color: var(--text2); background: var(--bg-panel); border: 1px solid var(--border); backdrop-filter: blur(8px);
+  transition: all 0.18s;
 }
-.chipbtn.on { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px rgba(75, 227, 180, 0.25); }
+.chipbtn:hover { color: var(--text); border-color: rgba(75, 227, 180, 0.45); }
+.chipbtn.on { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 12px rgba(75, 227, 180, 0.25); background: rgba(12, 38, 36, 0.86); }
 .toolbar {
-  position: absolute; bottom: 208px; left: 50%; transform: translateX(-50%); z-index: 17;
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px; backdrop-filter: blur(6px);
-  max-width: 92vw;
+  position: absolute; bottom: calc(var(--dock-h) + 12px); left: 50%; transform: translateX(-50%); z-index: 17;
+  display: flex; align-items: center; gap: 8px; padding: 7px 11px;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 11px; backdrop-filter: blur(10px);
+  max-width: 92vw; box-shadow: var(--shadow);
 }
 .worker-pill {
-  position: absolute; bottom: 208px; left: 50%; transform: translateX(-50%); z-index: 17;
-  display: flex; align-items: center; gap: 7px; padding: 7px 16px;
+  position: absolute; bottom: calc(var(--dock-h) + 12px); left: 50%; transform: translateX(-50%); z-index: 17;
+  display: flex; align-items: center; gap: 7px; padding: 6px 15px;
   font-size: 12px; color: var(--text2);
-  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 20px; backdrop-filter: blur(6px);
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 20px; backdrop-filter: blur(10px);
+  white-space: nowrap; box-shadow: var(--shadow);
 }
 .wdot { width: 8px; height: 8px; border-radius: 50%; background: #6b7680; }
 .wdot.walk { background: var(--series2); animation: blink 1s infinite; }
 .wdot.work { background: var(--accent); animation: blink 0.6s infinite; }
 @keyframes blink { 50% { opacity: 0.35; } }
 @media (max-width: 1279px) {
-  .toolbar { bottom: 158px; flex-wrap: wrap; justify-content: center; max-width: 88vw; }
-  .worker-pill { bottom: 164px; }
+  .chips-top { top: 108px; }
+  .toolbar { flex-wrap: wrap; justify-content: center; max-width: 88vw; }
 }
 </style>

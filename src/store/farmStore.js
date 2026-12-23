@@ -9,7 +9,9 @@ export const farm = reactive({
   surCam: '01',
   patrol: false,
   nearId: null,
-  modal: null,
+  nearPlot: null,
+  focusPlot: null,
+  panelsHidden: false,
   speeds: SPEEDS,
   speedLabels: SPEED_LABELS
 })
@@ -32,13 +34,33 @@ export function toggleTour() {
 export function togglePatrol() {
   farm.patrol = !farm.patrol
   scene && scene.setPatrolMode(farm.patrol)
-  if (!farm.patrol) { farm.nearId = null; farm.modal = null }
+  if (!farm.patrol) { farm.nearId = null; farm.modal = null; farm.nearPlot = null; farm.focusPlot = null }
 }
 export function setNear(id) { farm.nearId = id; if (!id) farm.modal = null }
 export function openDevice(id) { farm.modal = id }
 export function closeDevice() { farm.modal = null }
+export function setNearPlot(id) {
+  farm.nearPlot = id
+  if (id) { farm.nearId = null; farm.modal = null }
+}
+export function interactPlot(id, opt) {
+  return engine.interactPlot(id, opt)
+}
+export function advancePlot(id, delta = 0.2) { return engine.advancePlot(id, delta) }
+export function dispatchGardenTask(plot, action) { engine.dispatchGardenTask(plot, action) }
+/** 巡园模式：让园丁自动走向指定地块（便于快速操作整块菜园） */
+export function walkToPlot(id) {
+  farm.focusPlot = id
+  scene && scene.walkToPlot(id)
+}
+/** 巡园模式：把园丁直接带到菜园中心 */
+export function teleportToGarden() {
+  farm.focusPlot = 10
+  scene && scene.teleportToGarden()
+}
 
 export function toggleVideo() { farm.video = !farm.video }
+export function togglePanels() { farm.panelsHidden = !farm.panelsHidden }
 export function setSurCam(id) { farm.surCam = id; scene && scene.setSurCam(id) }
 export function bindSurveillance(canvas) { scene && scene.setSurveillance(canvas, farm.surCam) }
 export function unbindSurveillance() { scene && scene.stopSurveillance() }

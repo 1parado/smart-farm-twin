@@ -1,7 +1,14 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-// 天空穹顶（着色器渐变 + 太阳光晕）、低多云层、日月灯光照、星空、雨粒子
+const clamp01 = (v) => Math.max(0, Math.min(1, v))
+const smoothstep = (a, b, x) => {
+  const t = clamp01((x - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+const rand = (a, b) => a + Math.random() * (b - a)
+
+// 天空穹顶（昼夜渐变 + 日月辉光）、太阳/月亮实体、低多云层、日月灯光照、星空、雨粒子
 export class Sky {
   constructor(scene) {
     this.scene = scene
@@ -11,10 +18,12 @@ export class Sky {
       side: THREE.BackSide,
       depthWrite: false,
       uniforms: {
-        uTop: { value: new THREE.Color('#4a8fd4') },
-        uBottom: { value: new THREE.Color('#cfe3ee') },
+        uTop: { value: new THREE.Color('#3f86d6') },
+        uBottom: { value: new THREE.Color('#d3e9f5') },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-        uSunColor: { value: new THREE.Color('#fff2cc') }
+        uSunColor: { value: new THREE.Color('#fff2cc') },
+        uMoonDir: { value: new THREE.Vector3(0, -1, 0) },
+        uNight: { value: 0 }
       },
       vertexShader: `
         varying vec3 vDir;
@@ -24,19 +33,42 @@ export class Sky {
         }`,
       fragmentShader: `
         uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uSunDir; uniform vec3 uSunColor;
+        uniform vec3 uMoonDir; uniform float uNight;
         varying vec3 vDir;
         void main() {
-          float h = clamp(vDir.y, 0.0, 1.0);
+          vec3 dir = normalize(vDir);
+          float h = clamp(dir.y, 0.0, 1.0);
           vec3 col = mix(uBottom, uTop, pow(h, 0.55));
-          float sun = pow(max(dot(normalize(vDir), normalize(uSunDir)), 0.0), 24.0);
-          col += uSunColor * sun * 0.9;
-          float glow = pow(max(dot(normalize(vDir), normalize(uSunDir)), 0.0), 4.0);
-          col += uSunColor * glow * 0.12;
+          float sd = max(dot(dir, normalize(uSunDir)), 0.0);
+          col += uSunColor * pow(sd, 64.0) * 1.35 * (1.0 - uNight * 0.92);
+          col += uSunColor * pow(sd, 6.0) * 0.22 * (1.0 - uNight * 0.85);
+          float md = max(dot(dir, normalize(uMoonDir)), 0.0);
+          col += vec3(0.72, 0.82, 1.0) * pow(md, 120.0) * 1.1 * uNight;
+          col += vec3(0.32, 0.42, 0.68) * pow(md, 10.0) * 0.12 * uNight;
           gl_FragColor = vec4(col, 1.0);
         }`
     })
     this.dome = new THREE.Mesh(skyGeo, skyMat)
     scene.add(this.dome)
+
+    // 太阳（可见圆盘 + 光晕）
+    this.sunMeshMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false, transparent: true, opacity: 1 })
+    this.sunGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xffd27a, fog: false, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending
+    })
+    this.sunGroup = new THREE.Group()
+    this.sunGroup.add(new THREE.Mesh(new THREE.SphereGeometry(15, 16, 12), this.sunGlowMat))
+    this.sunGroup.add(new THREE.Mesh(new THREE.SphereGeometry(6.5, 16, 12), this.sunMeshMat))
+    scene.add(this.sunGroup)
+
+    // 月亮（可见圆盘 + 冷色光晕）
+    this.moonGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x9db8e8, fog: false, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending
+    })
+    this.moonGroup = new THREE.Group()
+    this.moonGroup.add(new THREE.Mesh(new THREE.SphereGeometry(16, 16, 12), this.moonGlowMat))
+    this.moonGroup.add(new THREE.Mesh(new THREE.SphereGeometry(7.5, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe6eeff, fog: false })))
+    scene.add(this.moonGroup)
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3)
     this.sun.castShadow = true
@@ -60,12 +92,12 @@ export class Sky {
     // 星星
     const starGeo = new THREE.BufferGeometry()
     const sp = []
-    for (let i = 0; i < 400; i++) {
-      const a = Math.random() * Math.PI * 2, r = 400, y = 60 + Math.random() * 330
+    for (let i = 0; i < 420; i++) {
+      const a = Math.random() * Math.PI * 2, r = 400, y = 50 + Math.random() * 340
       sp.push(Math.cos(a) * r * (0.4 + Math.random() * 0.6), y, Math.sin(a) * r * (0.4 + Math.random() * 0.6))
     }
     starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3))
-    this.stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, transparent: true, opacity: 0, sizeAttenuation: true }))
+    this.stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, transparent: true, opacity: 0, sizeAttenuation: true, fog: false }))
     scene.add(this.stars)
 
     // 雨
@@ -73,7 +105,7 @@ export class Sky {
     const rp = []
     for (let i = 0; i < 1400; i++) rp.push(rand(-140, 140), rand(0, 60), rand(-140, 140))
     rainGeo.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3))
-    this.rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0x9fc4dd, size: 0.35, transparent: true, opacity: 0 }))
+    this.rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0x9fc4dd, size: 0.35, transparent: true, opacity: 0, fog: false }))
     scene.add(this.rain)
 
     scene.fog = new THREE.FogExp2(0xcfe3ee, 0.0032)
@@ -99,67 +131,101 @@ export class Sky {
       scene.add(mesh)
       this.clouds.push(mesh)
     }
+
     this._cClear = new THREE.Color(0xf4f7fa)
     this._cOver = new THREE.Color(0x8b96a1)
+    this._cNightCloud = new THREE.Color(0x2c3a4e)
     this._hemiSun = new THREE.Color(0xbfd9ea)
     this._hemiGray = new THREE.Color(0x88929c)
+    this._hemiNight = new THREE.Color(0x33476b)
+    this._hemiGroundDay = new THREE.Color(0x3a5a3a)
+    this._hemiGroundNight = new THREE.Color(0x101820)
 
-    this._cDayTop = new THREE.Color('#4a8fd4')
-    this._cDayBot = new THREE.Color('#cfe3ee')
-    this._cDuskTop = new THREE.Color('#2b3a66')
-    this._cDuskBot = new THREE.Color('#f0a860')
+    this._cDayTop = new THREE.Color('#3f86d6')
+    this._cDayBot = new THREE.Color('#d3e9f5')
+    this._cDuskTop = new THREE.Color('#3a3f72')
+    this._cDuskBot = new THREE.Color('#f0904f')
     this._cNightTop = new THREE.Color('#050a18')
-    this._cNightBot = new THREE.Color('#101c30')
+    this._cNightBot = new THREE.Color('#0d1b32')
     this._cOverTop = new THREE.Color('#5b6672')
     this._cOverBot = new THREE.Color('#aeb8bf')
-    this._tmp = new THREE.Color()
+    this._top = new THREE.Color()
+    this._bot = new THREE.Color()
   }
 
   update(hour, weather) {
-    const t = (hour - 6) / 12 // 0 日出 → 1 日落
-    const el = Math.sin(Math.PI * clamp01(t)) // 太阳高度 0..1
-    const daylight = clamp01(el * 2.2)
-    const az = -0.6 + t * 1.2
-    const dir = new THREE.Vector3(Math.cos(az * Math.PI) * 0.7, Math.max(el, 0.02), Math.sin(az * Math.PI) * 0.7).normalize()
+    // 太阳高度角：06:00 日出，18:00 日落；负值表示太阳在地平线以下
+    const ang = ((hour - 6) / 12) * Math.PI
+    const el = Math.sin(ang)
+    const daylight = smoothstep(-0.12, 0.22, el) // 光照/明暗权重（平滑晨昏）
+    const night = 1 - daylight
+    const skyNight = 1 - smoothstep(-0.32, 0.02, el) // 天空/星空/月亮权重（黄昏留有余晖）
+    const az = -0.6 + ((hour - 6) / 12) * 1.2
+    const dir = new THREE.Vector3(
+      Math.cos(az * Math.PI) * 0.72,
+      Math.max(el, -0.18),
+      Math.sin(az * Math.PI) * 0.72
+    ).normalize()
+    const moonDir = new THREE.Vector3(
+      -Math.cos(az * Math.PI) * 0.72,
+      Math.max(-el, 0.12),
+      -Math.sin(az * Math.PI) * 0.72
+    ).normalize()
 
+    const wf = weather === 'rain' ? 0.22 : weather === 'cloudy' ? 0.55 : 1
+    // 大太阳：正午晴朗时增强直射光与日晕
+    const highSun = weather === 'sunny' ? clamp01((el - 0.55) / 0.35) : 0
+    const low = clamp01(1 - el / 0.42) // 低角度暖光
+    const dusk = clamp01(1 - Math.abs(el) / 0.34) * (weather === 'rain' ? 0.25 : weather === 'cloudy' ? 0.55 : 1)
+
+    // 日月实体位置
+    this.sunGroup.position.copy(dir).multiplyScalar(440)
+    this.sunGroup.visible = el > -0.16
+    this.sunMeshMat.color.setRGB(1, 0.93 - low * 0.22, 0.74 - low * 0.42)
+    this.sunMeshMat.opacity = clamp01((el + 0.16) / 0.2)
+    this.sunGlowMat.opacity = 0.14 + highSun * 0.12
+    this.moonGroup.position.copy(moonDir).multiplyScalar(420)
+    this.moonGroup.visible = skyNight > 0.08
+    this.moonGlowMat.opacity = skyNight * 0.16
+
+    // 平行光：太阳 / 月亮
     this.sun.position.copy(dir).multiplyScalar(140)
     this.sun.target.position.set(0, 0, 0)
+    this.sun.intensity = daylight * (2.7 + highSun * 1.15) * wf
+    this.sun.color.setRGB(1, 1 - low * 0.34, 1 - low * 0.62)
+    this.moon.position.copy(moonDir).multiplyScalar(130)
+    this.moon.intensity = night * (weather === 'rain' ? 0.3 : 0.58)
+    this.hemi.intensity = 0.08 + daylight * (0.58 + highSun * 0.14) * wf
+    this.hemi.color.copy(this._hemiSun).lerp(this._hemiGray, weather === 'sunny' ? 0 : 0.7).lerp(this._hemiNight, night * 0.85)
+    this.hemi.groundColor.copy(this._hemiGroundDay).lerp(this._hemiGroundNight, night)
+    this.ambient.intensity = 0.07 + daylight * 0.12
 
-    const wf = weather === 'rain' ? 0.25 : weather === 'cloudy' ? 0.55 : 1
-    this.sun.intensity = daylight * 3.2 * wf
-    const low = 1 - clamp01(el * 3)
-    this.sun.color.setRGB(1, 1 - low * 0.35, 1 - low * 0.65)
-    this.moon.intensity = (1 - daylight) * 0.35
-    this.hemi.intensity = 0.12 + daylight * 0.55 * wf
-    this.ambient.intensity = 0.1 + (1 - daylight) * 0.06
+    // 天空颜色：昼 → 晨昏 → 夜（按权重连续过渡）
+    const overK = weather === 'rain' ? 0.9 : weather === 'cloudy' ? 0.62 : 0
+    const topC = this._top.copy(this._cDayTop).lerp(this._cOverTop, overK)
+    const botC = this._bot.copy(this._cDayBot).lerp(this._cOverBot, overK)
+    topC.lerp(this._cDuskTop, dusk * 0.8)
+    botC.lerp(this._cDuskBot, dusk * 0.9)
+    topC.lerp(this._cNightTop, skyNight)
+    botC.lerp(this._cNightBot, skyNight)
 
-    // 天空颜色：夜 → 黄昏 → 昼
     const u = this.dome.material.uniforms
-    const night = clamp01(1 - daylight * 1.6)
-    const dusk = clamp01(low) * (1 - night)
-    if (weather === 'rain' || weather === 'cloudy') {
-      u.uTop.value.copy(this._cOverTop)
-      u.uBottom.value.copy(this._cOverBot)
-    } else {
-      u.uTop.value.copy(this._cDayTop).lerp(this._cNightTop, night).lerp(this._cDuskTop, dusk * 0.7)
-      u.uBottom.value.copy(this._cDayBot).lerp(this._cNightBot, night).lerp(this._cDuskBot, dusk * 0.8)
-    }
+    u.uTop.value.copy(topC)
+    u.uBottom.value.copy(botC)
     u.uSunDir.value.copy(dir)
-    u.uSunColor.value.setRGB(1, 0.85 - low * 0.3, 0.6 - low * 0.3)
+    u.uSunColor.value.setRGB(1, 0.86 - low * 0.28, 0.58 - low * 0.3).multiplyScalar(1 + highSun * 0.55)
+    u.uMoonDir.value.copy(moonDir)
+    u.uNight.value = skyNight
 
-    this.stars.material.opacity = night * 0.9
-    this.rain.material.opacity = weather === 'rain' ? 0.55 : 0
+    this.stars.material.opacity = Math.pow(skyNight, 1.6) * 0.95
+    this.rain.material.opacity = weather === 'rain' ? 0.6 : 0
 
     // 天气：雾浓度 / 云色 / 半球光色温
-    const overK = weather === 'rain' ? 0.85 : weather === 'cloudy' ? 0.6 : 0
-    this.scene.fog.density = weather === 'rain' ? 0.0065 : weather === 'cloudy' ? 0.0045 : 0.0032
-    this.cloudMat.color.copy(this._cClear).lerp(this._cOver, overK)
-    this.cloudMat.opacity = overK > 0 ? 0.92 : 0.72
-    this.hemi.color.copy(this._hemiSun).lerp(this._hemiGray, overK)
-
-    const fogC = this._tmp.copy(u.uBottom.value)
-    scene_fog(this.scene, fogC)
-    return { daylight, night }
+    this.scene.fog.density = weather === 'rain' ? 0.0075 : weather === 'cloudy' ? 0.0045 : 0.0032
+    this.cloudMat.color.copy(this._cClear).lerp(this._cOver, overK).lerp(this._cNightCloud, skyNight * 0.8)
+    this.cloudMat.opacity = overK > 0 ? 0.92 : 0.68
+    this.scene.fog.color.copy(botC)
+    return { daylight, night, el }
   }
 
   updateRain(dt) {
@@ -177,7 +243,3 @@ export class Sky {
     pos.needsUpdate = true
   }
 }
-
-function scene_fog(scene, color) { scene.fog.color.copy(color) }
-function clamp01(v) { return Math.max(0, Math.min(1, v)) }
-function rand(a, b) { return a + Math.random() * (b - a) }

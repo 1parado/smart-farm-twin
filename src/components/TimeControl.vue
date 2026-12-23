@@ -23,9 +23,10 @@ import { farm, setSpeed, togglePause } from '../store/farmStore.js'
 <style scoped>
 .timebar {
   position: absolute; top: 70px; left: 50%; transform: translateX(-50%); z-index: 18;
-  display: flex; align-items: center; gap: 12px; padding: 7px 14px;
-  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
-  backdrop-filter: blur(6px);
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+  background: var(--bg-panel); border: 1px solid var(--border); border-radius: 11px;
+  backdrop-filter: blur(10px); box-shadow: var(--shadow);
+  max-width: 92vw;
 }
 .pp {
   width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-size: 13px;
@@ -44,10 +45,15 @@ import { farm, setSpeed, togglePause } from '../store/farmStore.js'
   margin-left: 6px; padding: 1px 6px; font-size: 10px; border-radius: 4px;
   color: var(--warn); border: 1px solid rgba(245, 200, 107, 0.4);
 }
-.hint { font-size: 11px; color: var(--text2); opacity: 0.75; border-left: 1px solid var(--border); padding-left: 12px; }
-@media (max-width: 1279px) {
-  .timebar { gap: 8px; padding: 6px 10px; max-width: 94vw; }
+.hint {
+  font-size: 10.5px; color: var(--text2); opacity: 0.78; border-left: 1px solid var(--border); padding-left: 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px;
+}
+@media (max-width: 1600px) {
   .hint { display: none; }
+}
+@media (max-width: 1279px) {
+  .timebar { top: 62px; gap: 8px; padding: 5px 10px; max-width: 94vw; }
   .now { font-size: 11px; }
 }
 </style>

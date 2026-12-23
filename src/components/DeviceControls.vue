@@ -7,7 +7,8 @@ const DEVICE_SETS = {
     { key: 'lights', label: '补光灯', icon: '💡', on: () => farm.snap.gh.lightsOn },
     { key: 'fans', label: '风机', icon: '🌀', on: () => farm.snap.gh.fansOn },
     { key: 'spray', label: '喷淋', icon: '💧', on: () => farm.snap.gh.irrigating },
-    { key: 'shade', label: '遮阳', icon: '🁍', on: () => farm.snap.gh.shadeDeploy > 0.5 }
+    { key: 'shade', label: '遮阳', icon: '🁍', on: () => farm.snap.gh.shadeDeploy > 0.5 },
+    { key: 'vent', label: '天窗', icon: '🪟', on: () => farm.snap.gh.ventMode === 'open' }
   ],
   garden: [
     { key: 'gardenSpray', label: '喷灌', icon: '💦', on: () => farm.snap.garden.sprinklersOn },

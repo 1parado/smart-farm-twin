@@ -1,6 +1,6 @@
 <script setup>
-import { ref } from 'vue'
-import { farm, ackAlerts, setSpeed, togglePause, toggleTour } from '../store/farmStore.js'
+import { ref, watch } from 'vue'
+import { farm, ackAlerts, setSpeed, togglePause, toggleTour, togglePanels, togglePatrol } from '../store/farmStore.js'
 import EnvPanel from './EnvPanel.vue'
 import CropPanel from './CropPanel.vue'
 import GardenPanel from './GardenPanel.vue'
@@ -12,6 +12,8 @@ import VideoPanel from './VideoPanel.vue'
 
 const expanded = ref(false)
 const tab = ref('overview')
+// 进入巡园模式时自动收起数据抽屉，避免与园丁操作台重叠
+watch(() => farm.patrol, (v) => { if (v) expanded.value = false })
 const segs = [
   { k: 'overview', label: '概览' },
   { k: 'env', label: '环境' },
@@ -27,7 +29,7 @@ const on = (k) => (tab.value = k)
 </script>
 
 <template>
-  <div class="sheet" :class="{ open: expanded }">
+  <div class="sheet" :class="{ open: expanded, collapsed: farm.panelsHidden }">
     <div class="peek" @click="expanded = !expanded">
       <div class="pchips">
         <span class="pchip">产量 <b>{{ farm.snap.stats.todayYield.toLocaleString() }}kg</b></span>
@@ -39,8 +41,9 @@ const on = (k) => (tab.value = k)
     </div>
 
     <div class="body" v-show="expanded">
-      <div class="segs">
+      <div class="segs-toggle">
         <button v-for="s in segs" :key="s.k" :class="{ on: tab === s.k }" @click="on(s.k)">{{ s.label }}</button>
+        <button class="hide-panel" title="隐藏数据面板" @click="togglePanels">▢ 隐藏</button>
       </div>
 
       <div class="content">
@@ -63,6 +66,7 @@ const on = (k) => (tab.value = k)
           </div>
           <div class="linkrow">
             <span class="chip" :class="{ on: farm.snap.gh.shadeDeploy > 0.5 }">遮阳</span>
+            <span class="chip" :class="{ on: farm.snap.gh.ventMode === 'open' }">天窗</span>
             <span class="chip" :class="{ on: farm.snap.gh.lightsOn }">补光灯</span>
             <span class="chip" :class="{ on: farm.snap.gh.fansOn }">风机</span>
             <span class="chip" :class="{ on: farm.snap.gh.irrigating }">喷淋</span>
@@ -93,6 +97,7 @@ const on = (k) => (tab.value = k)
             </button>
           </div>
           <div class="crow">
+            <button class="cbtn" :class="{ on: farm.patrol }" @click="togglePatrol">🚶 巡园模式</button>
             <button class="cbtn" :class="{ on: farm.tour }" @click="toggleTour">◎ 园区巡游</button>
             <button class="cbtn" :class="{ on: tab === 'sur' }" @click="on('sur')">🖥 监控模拟</button>
           </div>
@@ -109,12 +114,14 @@ const on = (k) => (tab.value = k)
 <style scoped>
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 30;
+  transition: transform 0.28s ease;
   background: linear-gradient(180deg, rgba(6, 18, 22, 0.72), rgba(5, 15, 18, 0.95) 30%);
   border-top: 1px solid var(--border);
   border-radius: 14px 14px 0 0;
   backdrop-filter: blur(10px);
   padding-bottom: env(safe-area-inset-bottom);
 }
+.sheet.collapsed { transform: translateY(100%); }
 .peek { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; cursor: pointer; }
 .pchips { display: flex; gap: 7px; overflow-x: auto; scrollbar-width: none; flex: 1; }
 .pchips::-webkit-scrollbar { display: none; }
@@ -128,18 +135,21 @@ const on = (k) => (tab.value = k)
 .handle { flex: none; font-size: 11px; color: var(--accent); padding-left: 6px; }
 
 .body { max-height: 58vh; display: flex; flex-direction: column; }
-.segs { display: flex; gap: 6px; padding: 0 14px 10px; overflow-x: auto; scrollbar-width: none; }
-.segs::-webkit-scrollbar { display: none; }
-.segs button {
+.segs-toggle { display: flex; gap: 6px; padding: 0 14px 10px; overflow-x: auto; scrollbar-width: none; }
+.segs-toggle::-webkit-scrollbar { display: none; }
+.segs-toggle button {
   flex: none; font-size: 12px; padding: 5px 13px; border-radius: 6px; cursor: pointer;
   color: var(--text2); background: transparent; border: 1px solid rgba(143, 180, 217, 0.22);
 }
-.segs button.on { color: #06231a; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.segs-toggle button.on { color: #06231a; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.segs-toggle .hide-panel { color: var(--accent); border-color: var(--accent); }
 .content { overflow-y: auto; padding: 2px 14px 14px; }
 .content::-webkit-scrollbar { width: 4px; }
 .content::-webkit-scrollbar-thumb { background: rgba(75, 227, 180, 0.3); border-radius: 2px; }
 
-.content :deep(.panel) { background: transparent; border: none; backdrop-filter: none; padding: 4px 2px 10px; }
+.content :deep(.panel) { background: transparent; border: none; backdrop-filter: none; padding: 4px 2px 10px; box-shadow: none; }
+.content :deep(.panel::before) { display: none; }
+.content :deep(.garden-panel .plots) { height: 148px; flex: none; }
 
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .card {
