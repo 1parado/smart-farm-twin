@@ -17,7 +17,7 @@ import DeviceControls from './DeviceControls.vue'
   <div class="worker-pill" v-else>
     <template v-if="farm.patrol">
       <span class="wdot walk"></span>
-      巡园中：WASD 移动 · 按住左键转视角 · E 互动地块/设备
+      巡园中：WASD 移动 · 按住左键转视角 · E 采摘成熟作物/互动
     </template>
     <template v-else>
       <span class="wdot" :class="farm.snap.worker.state"></span>
@@ -39,7 +39,7 @@ import DeviceControls from './DeviceControls.vue'
   position: absolute; bottom: calc(var(--dock-h) + 12px); left: 50%; transform: translateX(-50%); z-index: 17;
   display: flex; align-items: center; gap: 8px; padding: 7px 11px;
   background: var(--bg-panel); border: 1px solid var(--border); border-radius: 11px; backdrop-filter: blur(10px);
-  max-width: 92vw; box-shadow: var(--shadow);
+  width: max-content; max-width: 92vw; box-shadow: var(--shadow);
 }
 .worker-pill {
   position: absolute; bottom: calc(var(--dock-h) + 12px); left: 50%; transform: translateX(-50%); z-index: 17;

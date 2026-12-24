@@ -531,7 +531,9 @@ export function buildGreenhouse(scene, { cx, cz, length, width, wallH = 3.6, rid
       const gg = crop.g
       const t = stageT(gg, entry.type) // 0..1 连续的阶段进度
       if (showTag) {
-        const tx = `${CROPS[entry.type].icon} ${CROPS[entry.type].name} · ${crop.stageName} ${Math.round(gg * 100)}%`
+        const tx = crop.ripe
+          ? `🧺 ${CROPS[entry.type].name}已成熟 · 可采摘 ${Math.round(gg * 100)}%`
+          : `${CROPS[entry.type].icon} ${CROPS[entry.type].name} · ${crop.stageName} ${Math.round(gg * 100)}%`
         if (tx !== entry._tagTx) {
           entry._tagTx = tx
           entry.tagEl.innerHTML = ''

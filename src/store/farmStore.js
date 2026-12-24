@@ -10,7 +10,9 @@ export const farm = reactive({
   patrol: false,
   nearId: null,
   nearPlot: null,
+  nearRow: null,
   focusPlot: null,
+  focusRow: null,
   panelsHidden: false,
   speeds: SPEEDS,
   speedLabels: SPEED_LABELS
@@ -34,13 +36,17 @@ export function toggleTour() {
 export function togglePatrol() {
   farm.patrol = !farm.patrol
   scene && scene.setPatrolMode(farm.patrol)
-  if (!farm.patrol) { farm.nearId = null; farm.modal = null; farm.nearPlot = null; farm.focusPlot = null }
+  if (!farm.patrol) { farm.nearId = null; farm.modal = null; farm.nearPlot = null; farm.nearRow = null; farm.focusPlot = null; farm.focusRow = null }
 }
 export function setNear(id) { farm.nearId = id; if (!id) farm.modal = null }
 export function openDevice(id) { farm.modal = id }
 export function closeDevice() { farm.modal = null }
 export function setNearPlot(id) {
   farm.nearPlot = id
+  if (id) { farm.nearId = null; farm.modal = null }
+}
+export function setNearRow(id) {
+  farm.nearRow = id
   if (id) { farm.nearId = null; farm.modal = null }
 }
 export function interactPlot(id, opt) {
@@ -51,13 +57,27 @@ export function dispatchGardenTask(plot, action) { engine.dispatchGardenTask(plo
 /** 巡园模式：让园丁自动走向指定地块（便于快速操作整块菜园） */
 export function walkToPlot(id) {
   farm.focusPlot = id
+  farm.focusRow = null
   scene && scene.walkToPlot(id)
 }
 /** 巡园模式：把园丁直接带到菜园中心 */
 export function teleportToGarden() {
   farm.focusPlot = 10
+  farm.focusRow = null
   scene && scene.teleportToGarden()
 }
+/** 智慧温室：一键采摘所有成熟行 */
+export function harvestAllCrops() { return engine.harvestAllCrops() }
+export function harvestRow(rowNo) { return engine.harvestRow(rowNo) }
+export function advanceRow(rowNo, delta = 0.2) { return engine.advanceRow(rowNo, delta) }
+/** 巡园模式：走向指定温室栽培行（在温室外时直接送园丁到该行旁） */
+export function walkToRow(rowNo) {
+  farm.focusRow = Number(rowNo)
+  farm.focusPlot = null
+  scene && scene.walkToRow(rowNo)
+}
+/** 巡园模式：把园丁带到温室（优先走到有成熟作物的行旁） */
+export function teleportToGreenhouse() { scene && scene.teleportToGreenhouse() }
 
 export function toggleVideo() { farm.video = !farm.video }
 export function togglePanels() { farm.panelsHidden = !farm.panelsHidden }

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { engine } from '../sim/engine.js'
-import { farm, setNear, setNearPlot, openDevice, closeDevice, interactPlot } from '../store/farmStore.js'
+import { farm, setNear, setNearPlot, setNearRow, openDevice, closeDevice, interactPlot } from '../store/farmStore.js'
 import { SceneManager } from './SceneManager.js'
 import { PlayerControls } from './PlayerControls.js'
 import { Sky } from './Sky.js'
@@ -89,6 +89,7 @@ export class FarmScene {
     this._savedCam = null
     this._nearId = null
     this._nearPlot = null
+    this._nearRow = null
     this._tick = 0
     this._workAnim = 0
     this.player = new PlayerControls({
@@ -97,6 +98,16 @@ export class FarmScene {
       workerPos: this.workerPos,
       dom: this.mgr.renderer.domElement,
       onInteract: () => {
+        if (this._nearRow) {
+          const row = engine.gh.rows.find((r) => r.i === this._nearRow)
+          // 优先采摘成熟行；未成熟时继续按设备/菜园逻辑响应 E
+          if (row && row.crop.ripe) {
+            this.worker.mesh.rotation.y = Math.atan2(row.x - this.workerPos.x, 0 - this.workerPos.z)
+            this._workAnim = 0.75
+            engine.harvestRow(row.i)
+            return
+          }
+        }
         if (this._nearPlot) {
           const p = engine.getPlot(this._nearPlot)
           if (p) {
@@ -108,7 +119,7 @@ export class FarmScene {
         } else if (this._nearId) openDevice(this._nearId)
       },
       onEscape: () => closeDevice(),
-      onManualMove: () => { farm.focusPlot = null }
+      onManualMove: () => { farm.focusPlot = null; farm.focusRow = null }
     })
     window.__farmScene = this
     window.__farmEngine = engine
@@ -121,13 +132,21 @@ export class FarmScene {
     closeDevice()
     this._setNear(null)
     setNearPlot(null)
+    this._setNearRow(null)
     if (on) {
       this._savedCam = { pos: this.mgr.camera.position.toArray(), target: this.mgr.controls.target.toArray() }
+      this.mgr._fly = null
       this.mgr.controls.autoRotate = false
       this.mgr.controls.enabled = false
       if (this.tour) { this.tour = false; farm.tour = false }
       // 从菜园视角进入巡园时，直接把园丁带到菜园旁，方便立即操作
-      if (this.view === 'garden') this.player.warp(21.5, 23.6)
+      if (this.view === 'garden') { this.player.warp(21.5, 23.6); this._syncWorker(21.5, 23.6) }
+      // 从智慧温室视角进入巡园时，直接把园丁带进棚内：优先停在成熟行旁，否则停在入口通道
+      else if (this.view === 'greenhouse') {
+        const ripe = engine.gh.rows.find((r) => r.crop.ripe)
+        const x = ripe ? ripe.x : -25, z = ripe ? 7.15 : 6.6
+        this.player.warp(x, z); this._syncWorker(x, z)
+      }
       this.player.begin()
     } else {
       this.player.active = false
@@ -148,6 +167,18 @@ export class FarmScene {
     setNearPlot(id)
   }
 
+  _setNearRow(id) {
+    if (id === this._nearRow) return
+    this._nearRow = id
+    setNearRow(id)
+  }
+
+  /** 把园丁实体与仿真状态同步到指定位置（视角切进棚内/菜园时使用） */
+  _syncWorker(x, z) {
+    this.workerPos.set(x, 0, z)
+    engine.worker.x = x; engine.worker.z = z
+  }
+
   /** 巡园模式：让园丁自动走向指定地块旁 */
   walkToPlot(id) {
     const p = engine.getPlot(id)
@@ -159,8 +190,34 @@ export class FarmScene {
   teleportToGarden() {
     if (!this.patrol) return
     this.player.warp(21.5, 23.6)
-    this.workerPos.set(21.5, 0, 23.6)
-    engine.worker.x = 21.5; engine.worker.z = 23.6
+    this._syncWorker(21.5, 23.6)
+  }
+
+  /** 巡园模式：走向温室内某行栽培槽旁；园丁在棚外时直接送入棚内该行旁 */
+  walkToRow(rowNo) {
+    const row = engine.gh.rows.find((r) => r.i === Number(rowNo))
+    if (!row || !this.patrol) return
+    const tx = row.x, tz = 7.15
+    const p = this.workerPos
+    const inside = p.x > -40 && p.x < -10 && p.z > -8.2 && p.z < 8.2
+    if (inside) {
+      this.player.walkTo(tx, tz)
+    } else {
+      this.player.warp(tx, tz)
+      this._syncWorker(tx, tz)
+    }
+  }
+
+  /** 巡园模式：把园丁带到温室（优先停在有成熟作物的行旁） */
+  teleportToGreenhouse() {
+    if (!this.patrol) return
+    const ripe = engine.gh.rows.find((r) => r.crop.ripe)
+    const row = ripe || engine.gh.rows.find((r) => r.i === 3) || engine.gh.rows[0]
+    const x = row.x, z = 7.15
+    this.player.warp(x, z)
+    this._syncWorker(x, z)
+    farm.focusRow = row.i
+    farm.focusPlot = null
   }
 
   setSurveillance(canvas, camKey) {
@@ -265,6 +322,14 @@ export class FarmScene {
           const d2 = dx * dx + dz * dz
           if (d2 < 2.2 * 2.2 && d2 < pd) { pd = d2; plot = p.id }
         }
+        // 温室栽培行接近检测（棚内，按行中心线 ±2.3m 判定，覆盖整条过道）
+        let rowNo = null, rdist = Infinity
+        if (this.workerPos.x > -40 && this.workerPos.x < -10 && this.workerPos.z > -8.2 && this.workerPos.z < 8.2) {
+          for (const r of engine.gh.rows) {
+            const dx = Math.abs(this.workerPos.x - r.x)
+            if (dx < 2.3 && Math.abs(this.workerPos.z) <= 7.6 && dx < rdist) { rdist = dx; rowNo = r.i }
+          }
+        }
         let best = null, bd = Infinity
         if (!plot) {
           for (const d of DEVICES) {
@@ -274,6 +339,7 @@ export class FarmScene {
           }
         }
         this._setNearPlot(plot)
+        this._setNearRow(rowNo)
         this._setNear(best)
       }
     } else if (w.state === 'walk') {

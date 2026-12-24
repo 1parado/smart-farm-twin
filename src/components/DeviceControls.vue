@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { farm, cycleManual, resetView, dispatchWeeding } from '../store/farmStore.js'
+import { farm, cycleManual, resetView, dispatchWeeding, harvestAllCrops } from '../store/farmStore.js'
 
 const DEVICE_SETS = {
   greenhouse: [
@@ -23,6 +23,8 @@ const props = defineProps({
 
 const devices = computed(() => (props.views || [farm.view]).flatMap((v) => DEVICE_SETS[v] || []))
 const showWeeding = computed(() => (props.views || [farm.view]).includes('garden'))
+const showHarvest = computed(() => (props.views || [farm.view]).includes('greenhouse'))
+const ripeRows = computed(() => farm.snap.gh.rows.filter((r) => r.ripe).length)
 </script>
 
 <template>
@@ -37,6 +39,9 @@ const showWeeding = computed(() => (props.views || [farm.view]).includes('garden
     >
       <span class="di">{{ d.icon }}</span>{{ d.label }}
       <span class="st">{{ farm.snap.manual[d.key] === null ? '自动' : (farm.snap.manual[d.key] ? '强制开' : '强制关') }}</span>
+    </button>
+    <button v-if="showHarvest" class="dc action harvest" :disabled="!ripeRows" :title="ripeRows ? `采摘 ${ripeRows} 行成熟作物并换茬补苗` : '暂无成熟待采收的作物'" @click="harvestAllCrops">
+      🧺 一键采摘<span v-if="ripeRows" class="cnt">{{ ripeRows }}</span>
     </button>
     <button v-if="showWeeding" class="dc action" @click="dispatchWeeding">🌿 派园丁除草</button>
     <span class="wk"><i class="wdot" :class="farm.snap.worker.state"></i>园丁：{{ farm.snap.worker.task || '园区环线巡逻' }}</span>
@@ -54,7 +59,14 @@ const showWeeding = computed(() => (props.views || [farm.view]).includes('garden
 .dc.active { color: #06231a; background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .dc.manual { box-shadow: 0 0 0 1px var(--warn); }
 .dc.action { color: var(--series2); border-color: rgba(84, 165, 230, 0.5); }
-.dc.action:hover { background: rgba(84, 165, 230, 0.2); }
+.dc.action:hover:not(:disabled) { background: rgba(84, 165, 230, 0.2); }
+.dc.action.harvest { color: #06231a; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.dc.action.harvest:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+.dc:disabled { opacity: 0.38; cursor: not-allowed; }
+.dc .cnt {
+  font-size: 9px; min-width: 15px; padding: 0 4px; border-radius: 8px; line-height: 14px; text-align: center;
+  background: rgba(0, 0, 0, 0.28); color: inherit;
+}
 .di { font-size: 13px; }
 .st { font-size: 9px; padding: 1px 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.25); color: inherit; }
 .wk { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 6px; }

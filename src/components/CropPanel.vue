@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { farm, setCropProgress, ripenAllCrops } from '../store/farmStore.js'
+import { farm, setCropProgress, ripenAllCrops, harvestRow, harvestAllCrops } from '../store/farmStore.js'
 import { CROPS, THRESH } from '../sim/Crop.js'
 
 const rows = computed(() => (farm.snap.gh.rows || []).map((r) => ({
@@ -28,6 +28,7 @@ const target = ref(50)
       </select>
       <button class="crop-btn" @click="rows.forEach((r) => setCropProgress(r.i, target))">设置全部进度</button>
       <button class="crop-btn primary" @click="ripenAllCrops()">⚡ 一键全部成熟</button>
+      <button class="crop-btn harvest" :disabled="!ripeCount" :title="ripeCount ? `采摘 ${ripeCount} 行成熟作物并换茬补苗` : '暂无成熟作物'" @click="harvestAllCrops()">🧺 一键采摘</button>
     </div>
     <div class="crop-rows">
       <div v-for="r in rows" :key="r.i" class="crop-row" :class="{ ripe: r.ripe }">
@@ -39,12 +40,18 @@ const target = ref(50)
           <em v-for="(tk, idx) in r.ticks" :key="idx" :style="{ left: (tk * 100).toFixed(1) + '%' }"></em>
         </div>
         <span class="rpct">{{ r.ripe ? '待采收' : Math.round(r.g * 100) + '%' }}</span>
-        <button class="row-ripe" :title="`让第 ${r.i} 行${r.name}立即成熟`" @click="setCropProgress(r.i, 1)">⚡</button>
+        <button
+          v-if="r.ripe"
+          class="row-ripe harvest"
+          :title="`采摘第 ${r.i} 行${r.name}（+产量并换茬补苗）`"
+          @click="harvestRow(r.i)"
+        >🧺</button>
+        <button v-else class="row-ripe" :title="`让第 ${r.i} 行${r.name}立即成熟`" @click="setCropProgress(r.i, 1)">⚡</button>
       </div>
     </div>
     <div class="crop-foot">
       <span>周期 生菜 3.5天 / 黄瓜 5天 / 番茄 7天（仿真时间）</span>
-      <span>⚡ 手动干预成熟；园丁随后采收并换茬</span>
+      <span>⚡ 手动干预成熟；🧺 一键采摘 · 巡园模式靠近后按 E 采摘</span>
     </div>
   </section>
 </template>
@@ -61,6 +68,10 @@ const target = ref(50)
 .crop-btn:hover, .row-ripe:hover { background: rgba(143, 180, 217, 0.2); }
 .crop-btn.primary { color: #06231a; background: var(--warn); border-color: var(--warn); font-weight: 700; }
 .crop-btn.primary:hover { filter: brightness(1.12); }
+.crop-btn.harvest { color: #06231a; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.crop-btn.harvest:hover:not(:disabled) { filter: brightness(1.12); }
+.crop-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.row-ripe.harvest { width: 18px; color: #06231a; background: var(--accent); border-color: var(--accent); }
 .crop-rows { display: flex; flex-direction: column; justify-content: space-between; gap: 2px; flex: 1; min-height: 0; }
 .crop-row { display: grid; grid-template-columns: 16px 60px 32px 1fr 38px 18px; align-items: center; gap: 4px; font-size: 10.5px; height: 18px; }
 .row-ripe { padding: 0 0; line-height: 1.1; height: 16px; }

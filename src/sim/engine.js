@@ -28,6 +28,7 @@ class GreenhouseRow {
     this.i = i; this.x = x; this.z = z
     this.type = type
     this.crop = new Crop(0, progress, type)
+    this.harvests = 0
   }
 }
 
@@ -187,6 +188,71 @@ export const engine = {
     }
     this.pushEvent(`手动干预：${this.gh.rows.length} 行温室作物全部成熟`, 'info')
     return this.gh.rows.length
+  },
+
+  // —— 智慧温室：成熟后采摘（换茬补苗） ——
+
+  /** 内部：采收单行（不校验成熟度之外的状态、不写事件），返回 { kg, name, nextName } */
+  _harvestRow(row) {
+    const type = row.type
+    const name = CROPS[type].name
+    const [lo, hi] = CROPS[type].yieldKg
+    const kg = Math.round(rand(lo, hi))
+    this.stats.todayYield += kg
+    this.stats.totalYield += kg
+    row.harvests = (row.harvests || 0) + 1
+    // 换茬轮作：番茄 → 黄瓜 → 生菜 → 番茄，新一茬从破土开始
+    const nextType = CROP_TYPES[(CROP_TYPES.indexOf(type) + 1) % CROP_TYPES.length]
+    row.type = nextType
+    row.crop.set(nextType, 0.01)
+    return { kg, name, nextName: CROPS[nextType].name }
+  },
+
+  /** 巡园模式 E 键 / 面板按钮：采摘指定温室行（仅成熟行可采） */
+  harvestRow(rowNo) {
+    const row = this.gh.rows.find((r) => r.i === Number(rowNo))
+    if (!row || !row.crop.ripe) return false
+    const { kg, name, nextName } = this._harvestRow(row)
+    this.pushEvent(`采摘完成：第 ${row.i} 行${name} +${kg}kg，换茬改种${nextName}`, 'ok')
+    return kg
+  },
+
+  /** 一键采摘：采收温室内所有成熟行并换茬补苗，返回采收行数 */
+  harvestAllCrops() {
+    const ripeRows = this.gh.rows.filter((r) => r.crop.ripe)
+    if (!ripeRows.length) {
+      this.pushEvent('一键采摘：智慧温室暂无成熟待采收的作物', 'info')
+      return 0
+    }
+    let total = 0
+    const detail = []
+    for (const row of ripeRows) {
+      const { kg, name } = this._harvestRow(row)
+      total += kg
+      detail.push(`第${row.i}行${name}+${kg}kg`)
+    }
+    this.pushEvent(`一键采摘：${ripeRows.length} 行温室作物采收完成，共 +${total}kg（${detail.join('、')}），已换茬补苗`, 'ok')
+    return ripeRows.length
+  },
+
+  /** 手动催长温室行：进度前进 delta（默认 20%），便于巡园时观察完整周期并测试采摘 */
+  advanceRow(rowNo, delta = 0.2) {
+    const row = this.gh.rows.find((r) => r.i === Number(rowNo))
+    if (!row || row.crop.ripe) return false
+    const before = row.crop.g
+    const g = clamp(before + (Number(delta) || 0.2), 0, 1)
+    row.crop.reset(g)
+    if (g >= 1) row.crop.addHour(0, 1)
+    const name = CROPS[row.type].name
+    this.pushEvent(`生长干预：第 ${row.i} 行${name} ${Math.round(before * 100)}% → ${Math.round(g * 100)}%${row.crop.ripe ? '，已成熟可采摘' : ''}`, 'info')
+    return true
+  },
+
+  /** 温室行当前可执行的 E 键动作（仅成熟行可采摘） */
+  rowAction(rowNo) {
+    const row = this.gh.rows.find((r) => r.i === Number(rowNo))
+    if (!row || !row.crop.ripe) return null
+    return { type: 'harvest', label: '采摘', icon: '🧺' }
   },
 
   // —— 共享菜园：单块地农事操作 ——
@@ -685,15 +751,10 @@ export const engine = {
     if (t.type === 'patrol') { w.patrolIdx++; return }
     if (t.type === 'harvest') {
       const row = this.gh.rows.find((r) => r.i === t.row)
-      if (row) {
-        const name = CROPS[row.type].name
-        const [lo, hi] = CROPS[row.type].yieldKg
-        const kg = Math.round(rand(lo, hi))
-        this.stats.todayYield += kg
-        this.stats.totalYield += kg
-        row.type = CROP_TYPES[(CROP_TYPES.indexOf(row.type) + 1) % CROP_TYPES.length]
-        row.crop.set(row.type, 0.01)
-        this.pushEvent(`采收完成：第 ${t.row} 行${name} +${kg}kg，换茬改种${CROPS[row.type].name}`, 'ok')
+      // 园丁到场前若该行已被手动/一键采摘，则本次任务自动作废，避免误采新一茬
+      if (row && row.crop.ripe) {
+        const { kg, name, nextName } = this._harvestRow(row)
+        this.pushEvent(`采收完成：第 ${t.row} 行${name} +${kg}kg，换茬改种${nextName}`, 'ok')
       }
     } else if (t.type === 'weed') {
       this.weedPlot(t.plot, t.weedId)
@@ -743,11 +804,12 @@ export const engine = {
         temp: g.temp, humidity: g.humidity, shadeDeploy: g.shadeDeploy, shadeMode: g.shadeMode,
         ventOpen: g.ventOpen, ventMode: g.ventMode, ventReason: g.ventReason,
         lightsOn: g.lightsOn, fansOn: g.fansOn, irrigating: g.irrigating,
+        ripeCount: g.rows.filter((r) => r.crop.ripe).length,
         rows: g.rows.map((r) => ({
-          i: r.i, type: r.type, name: CROPS[r.type].name, icon: CROPS[r.type].icon, color: CROPS[r.type].color,
+          i: r.i, x: r.x, type: r.type, name: CROPS[r.type].name, icon: CROPS[r.type].icon, color: CROPS[r.type].color,
           stage: r.crop.stageName, stageIdx: r.crop.stage, stageProgress: r.crop.stageProgress,
           g: r.crop.g, ripe: r.crop.ripe, cycleDays: r.crop.cycleDays,
-          ageDays: r.crop.ageDays, daysLeft: r.crop.daysLeft
+          ageDays: r.crop.ageDays, daysLeft: r.crop.daysLeft, harvests: r.harvests || 0
         }))
       },
       garden: {
